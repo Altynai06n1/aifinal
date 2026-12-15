@@ -1,0 +1,227 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ Create these files: README.md, pyproject.toml, src/airq/__init__.py,          
+  src/airq/config.py, results/.gitkeep.                                         
+  Use the reference code below as the implementation. Before writing, review it 
+  and tell me if anything looks wrong.                                          
+  After writing, explain each file in simple words.                             
+  Do not run git commit; I will commit myself.                                  
+                                                                                
+  README.md:                                                                    
+  Almaty Air — PM2.5 forecasting assistant (work in progress)                   
+                                                                                
+  pyproject.toml:                                                               
+  [build-system]                                                                
+  requires = ["setuptools>=68"]                                                 
+  build-backend = "setuptools.build_meta"                                       
+                                                                                
+  [project]                                                                     
+  name = "airq"                                                                 
+  version = "1.0.0"                                                             
+  description = "Almaty air quality assistant: PM2.5 forecasting and an LLM     
+  agent with tools"                                                             
+  readme = "README.md"                                                          
+  requires-python = ">=3.10"                                                    
+  dependencies = [                                                              
+    "pandas>=2.0",                                                              
+    "numpy>=1.24",                                                              
+    "scikit-learn>=1.3",                                                        
+    "joblib>=1.3",                                                              
+    "requests>=2.31",                                                           
+    "openai>=1.40",                                                             
+    "python-dotenv>=1.0",                                                       
+    "matplotlib>=3.7",                                                          
+    "streamlit>=1.30",                                                          
+  ]                                                                             
+                                                                                
+  [project.optional-dependencies]                                               
+  dev = ["pytest>=7"]                                                           
+                                                                                
+  [project.scripts]                                                             
+  airq = "airq.cli:main"                                                        
+                                                                                
+  [tool.setuptools.packages.find]                                               
+  where = ["src"]                                                               
+                                                                                
+  [tool.pytest.ini_options]                                                     
+  testpaths = ["tests"]                                                         
+  pythonpath = ["src"]                                                          
+                                                                                
+  src/airq/__init__.py:                                                         
+  """Almaty Air: PM2.5 forecasting and a tool-using LLM assistant."""           
+                                                                                
+  __version__ = "1.0.0"                                                         
+                                                                                
+  src/airq/config.py:                                                           
+  """Project-wide constants and paths."""                                       
+  from __future__ import annotations                                            
+                                                                                
+  import os                                                                     
+  from pathlib import Path                                                      
+                                                                                
+  ALMATY_LAT = 43.2389                                                          
+  ALMATY_LON = 76.8897                                                          
+  TIMEZONE = "Asia/Almaty"                                                      
+                                                                                
+  ROOT = Path(os.environ.get("AIRQ_ROOT", Path(__file__).resolve().parents[2])) 
+  RAW_DIR = ROOT / "data" / "raw"                                               
+  PROCESSED_DIR = ROOT / "data" / "processed"                                   
+  MODELS_DIR = ROOT / "models"                                                  
+  RESULTS_DIR = ROOT / "results"                                                
+  EVAL_DIR = ROOT / "eval"                                                      
+                                                                                
+  HISTORY_START = os.environ.get("AIRQ_HISTORY_START", "2023-01-01")            
+                                                                                
+  Origin = last complete day (yesterday). h=1 is today, h=2 tomorrow, h=3 and   
+  h=4 the next two days.                                                        
+                                                                                
+  HORIZONS = (1, 2, 3, 4)                                                       
+  QUANTILES = (0.1, 0.5, 0.9)                                                   
+                                                                                
+  results/.gitkeep:                                                             
+
+  Searched for 1 pattern, listed 1 directory (ctrl+o to expand)
+
+● Folders exist but are empty, so nothing gets overwritten. I reviewed the code.
+  Nothing blocks it, so I'm writing it exactly as given and listing my notes
+  below.
+
+● Bash(cat > README.md <<'EOF'
+      # Almaty Air — PM2.5 forecasting assistant (work in progress)…)
+  ⎿  1.0.0 C:\dev\almatyair\aifinal (1, 2, 3, 4)
+  ⎿  Created results\.gitkeep
+  ⎿  Created README.md +1
+      1 +# Almaty Air — PM2.5 forecasting assistant (work in progress)   
+  ⎿  Created pyproject.toml +34
+       1 +[build-system]                                                 
+       2 +requires = ["setuptools>=68"]                                  
+       3 +build-backend = "setuptools.build_meta"                        
+       4 +                                                               
+       5 +[project]                                                      
+       6 +name = "airq"                                                  
+       7 +version = "1.0.0"                                              
+       8 +description = "Almaty air quality assistant: PM2.5 forecasting 
+         +and an LLM agent with tools"                                   
+       9 +readme = "README.md"                                           
+      10 +requires-python = ">=3.10"                                     
+      11 +dependencies = [                                               
+      12 +  "pandas>=2.0",                                                
+      13 +  "numpy>=1.24",                                               
+      14 +  "scikit-learn>=1.3",                                         
+      15 +  "joblib>=1.3",                                               
+      16 +  "requests>=2.31",                                            
+      17 +  "openai>=1.40",                                              
+      18 +  "python-dotenv>=1.0",                                        
+      19 +  "matplotlib>=3.7",                                           
+      20 +  "streamlit>=1.30",                                           
+      21 +]                                                              
+      22 +                                                               
+      23 +[project.optional-dependencies]                                
+      24 +dev = ["pytest>=7"]                                            
+      25 +                                                               
+      26 +[project.scripts]                                              
+      27 +airq = "airq.cli:main"                                         
+      28 +                                                               
+      29 +[tool.setuptools.packages.find]                                
+      30 +where = ["src"]                                                
+      31 +                                                               
+      32 +[tool.pytest.ini_options]                                      
+      33 +testpaths = ["tests"]                                          
+      34 +pythonpath = ["src"]                                           
+  ⎿  Created src\airq\__init__.py +3
+      1 +"""Almaty Air: PM2.5 forecasting and a tool-using LLM assistant.
+        +"""                                                             
+      2 +                                                                
+      3 +__version__ = "1.0.0"                                           
+  ⎿  Created src\airq\config.py +22
+       1 +"""Project-wide constants and paths."""                        
+       2 +from __future__ import annotations                             
+       3 +                                                               
+       4 +import os                                                      
+       5 +from pathlib import Path                                       
+       6 +                                                               
+       7 +ALMATY_LAT = 43.2389                                           
+       8 +ALMATY_LON = 76.8897                                           
+       9 +TIMEZONE = "Asia/Almaty"                                       
+      10 +                                                               
+      11 +ROOT = Path(os.environ.get("AIRQ_ROOT", Path(__file__).resolve(
+         +).parents[2]))                                                 
+      12 +RAW_DIR = ROOT / "data" / "raw"                                
+      13 +PROCESSED_DIR = ROOT / "data" / "processed"                    
+      14 +MODELS_DIR = ROOT / "models"                                   
+      15 +RESULTS_DIR = ROOT / "results"                                 
+      16 +EVAL_DIR = ROOT / "eval"                                       
+      17 +                                                               
+      18 +HISTORY_START = os.environ.get("AIRQ_HISTORY_START", "2023-01-0
+         +1")                                                            
+      19 +                                                               
+      20 +# Origin = last complete day (yesterday). h=1 is today, h=2 tom
+         +orrow, h=3 and h=4 the next two days.                          
+      21 +HORIZONS = (1, 2, 3, 4)                                        
+      22 +QUANTILES = (0.1, 0.5, 0.9)                                    
+  ⎿  … +2 files changed
+     src\airq\__pycache__\__init__.cpython-310.pyc
+     src\airq\__pycache__\config.cpython-310.pyc
+
+● I created all five files exactly as you gave them. A quick check passed: the
+  package imports, and ROOT points to C:\dev\almatyair\aifinal. I didn't commit
+  anything.
+
+  Review: things that look wrong or risky
+
+  None of these break anything today. I left the code unchanged so you can
+  decide.
+
+  1. airq = "airq.cli:main" points to a file that doesn't exist yet. pip install
+     -e . will still work, but typing airq will crash with an import error
+     until you add src/airq/cli.py with a main() function.
+  2. The version is 1.0.0, but the README says "work in progress". For an
+     unfinished project, 0.1.0 is the usual choice. If you change it, change it
+     in both pyproject.toml and __init__.py, since the number is written in two
+     places.
+  3. ROOT only works if you install with pip install -e .. parents[2] means "two
+     folders up from config.py", which is the project folder in your source
+     tree. With a normal pip install ., the file gets copied into site-packages,
+     and ROOT would point inside your .venv. Use -e, or set the AIRQ_ROOT
+     environment variable.
+  4. tests/ is empty. Until you add a test, pytest will report that it found no
+     tests and exit with a non-zero code.
+  5. There's no .gitignore. .venv/ is untracked right now and could get
+     committed by accident. You'll probably also want to ignore data/, models/
+     and .env, since the code loads secrets with python-dotenv.
+
+  The Almaty coordinates, the timezone and the horizon comment all look correct.
+
+  What each file does
+
+  - README.md: The project's front page. It's one heading for now, and
+    pyproject.toml uses it as the package's long description.
+  - pyproject.toml: The project's settings file. It tells pip:
+    - what the package is called (airq)
+    - which Python version it needs (3.10 or newer)
+    - which libraries to install: pandas and numpy for data, scikit-learn and
+      joblib for the model, requests for downloading data, openai for the LLM
+      agent, matplotlib for charts and streamlit for the web app
+    - that the code lives in src/
+
+    It also sets up pytest. pip install -e ".[dev]" installs everything,
+    including pytest.
+  - src/airq/__init__.py: Makes airq a Python package you can import. It holds a
+    one-line description and the version number.
+  - src/airq/config.py: One place for settings the whole project shares:
+    - Location: Almaty's coordinates and timezone.
+    - Folders: where raw data, processed data, models, results and evaluation
+      files go. You can move them all by setting AIRQ_ROOT.
+    - HISTORY_START: how far back to download data (default 2023-01-01).
+    - HORIZONS: forecast today plus the next 3 days, using data up to yesterday.
+    - QUANTILES: predict a low, a middle and a high value (10th, 50th and 90th
+      percentiles) instead of a single number.
+  - results/.gitkeep: An empty file. Git doesn't track empty folders, so this
+    file makes sure results/ exists when someone clones the project.
+
+✻ Brewed for 32s · done 11:33 AM
+
+※ recap: You're setting up the Almaty air-quality forecasting project, and I've created the five starter files exactly as given, uncommitted. Next, decide whether to apply my review notes, like a missing cli.py and adding a .gitignore, before you commit. (turn off recaps in /config)
