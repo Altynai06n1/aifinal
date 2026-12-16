@@ -191,7 +191,7 @@
   Command
 
   python -m pytest -q
-  103 passed in 7.80s
+  103 passed in 7.80s 
 
   What was done
 

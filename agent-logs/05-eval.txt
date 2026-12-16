@@ -1,0 +1,211 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ I am continuing "Almaty Air" project.                                         
+  Inspect PLAN.md, CLAUDE.md, src/airq/aqi.py, src/airq/data/, and              
+  src/airq/model/.                                                              
+  1) Create src/airq/evaluation/forecast_eval.py implementing: Expanding-window 
+  / rolling-origin backtesting over >= 2 years of daily Almaty data across      
+  horizons D+0..D+3 without leakage;                                            
+     Comparison between the ML quantile forecaster and the persistence baseline 
+  on MAE, RMSE, AQI-category accuracy (using src/airq/aqi.py), 10–90% interval  
+  coverage, and skill score over persistence;                                   
+     Paired bootstrap confidence intervals (e.g., 95% CI) for skill score / MAE 
+  improvement, plus seasonal breakdown (winter heating season vs warm season);  
+     Clean helper to export evaluation metrics/summary tables to results/;      
+  2) Extend tests/test_model.py (or add tests/test_forecast_eval.py) with fast  
+  offline tests verifying rolling-origin split non-leakage, metric              
+  calculations, and bootstrap CI outputs.                                       
+                                                                                
+  Do NOT implement the LLM agent or Streamlit app yet. Keep changes strictly    
+  scoped to src/airq/evaluation/, tests/, and results/ if summary artifacts are 
+  generated.                                                                    
+  At the end, provide: created/modified files, exact pytest command to run, a   
+  concise summary of what was done and tested.                                  
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The model code matches last session's design, so I'm not generating any
+  results/ files since those must come from the CLI, which doesn't exist yet;
+  I'll only provide the export helper. · summary
+
+● Write(src\airq\evaluation\forecast_eval.py)
+  ⎿  Wrote 383 lines to src\airq\evaluation\forecast_eval.py
+       1 """Rolling-origin backtest of the quantile forecaster against pe
+         rsistence.
+       2 
+       3 Why rolling origin: a single train/test split scores one model o
+         n one season.
+       4 Refitting on an expanding window and forecasting forward day by
+         day is how the
+       5 model is actually used, and it covers every season in the test s
+         pan.
+       6 
+     … +377 lines (ctrl+o to expand)
+● Update(src\airq\evaluation\forecast_eval.py)
+  ⎿  Added 2 lines, removed 6 lines
+      375 
+      376 
+      377  def _records(table: pd.DataFrame) -> list[dict[str, Any]]:
+      378 -    """Strict JSON has no NaN: write null so other readers do 
+          -not choke."""                                                 
+      379 -    clean = table.astype(object).where(table.notna(), None)   
+      380 -    return [                                                  
+      381 -        {k: (round(v, 4) if isinstance(v, float) else v) for k
+          -, v in row.items()}                                           
+      382 -        for row in clean.to_dict(orient="records")            
+      383 -    ]                                                         
+      378 +    """pandas writes NaN as null and numpy scalars as plain nu
+          +mbers, which strict JSON needs."""                            
+      379 +    return json.loads(table.to_json(orient="records", double_p
+          +recision=4, date_format="iso"))                               
+
+● Update(src\airq\evaluation\forecast_eval.py)
+  ⎿  Added 3 lines, removed 1 line
+      255          skills = np.where(mae_base > 0, 1.0 - mae_ml / mae_bas
+           e, np.nan)
+      256      tail = (1.0 - level) / 2 * 100
+      257      gain_lo, gain_hi = np.percentile(gains, [tail, 100 - tail]
+           )
+      258 -    skill_lo, skill_hi = np.nanpercentile(skills, [tail, 100 -
+          - tail]) if np.isfinite(skills).any() else (math.nan, math.nan)
+      258 +    skill_lo, skill_hi = (math.nan, math.nan)                 
+      259 +    if np.isfinite(skills).any():                             
+      260 +        skill_lo, skill_hi = np.nanpercentile(skills, [tail, 1
+          +00 - tail])                                                   
+      261      return {
+      262          "mae_gain": float(base.mean() - ml.mean()),
+      263          "mae_gain_lo": float(gain_lo),
+
+● Write(src\airq\evaluation\__init__.py)
+  ⎿  Wrote 1 line to src\airq\evaluation\__init__.py
+      1 """Evaluation: forecast backtest (forecast_eval) and, later, the 
+        agent evaluation."""
+
+● Now the tests.
+
+● Write(tests\test_forecast_eval.py)
+  ⎿  Wrote 312 lines to tests\test_forecast_eval.py
+       1 """Offline tests for the rolling-origin backtest, metrics, boots
+         trap and export.
+       2 
+       3 Synthetic data and small models keep this fast. No number here i
+         s an evaluation result.
+       4 """
+       5 from __future__ import annotations
+       6 
+       7 import json
+       8 from pathlib import Path
+     … +304 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 21 pass on the first run. Two follow-ups: stop the export test from
+  mutating a shared fixture, and confirm the backtest leakage test fails when
+  training is allowed to see later targets.
+
+● Update(tests\test_forecast_eval.py)
+  ⎿  Added 4 lines, removed 2 lines
+      294 
+      295 
+      296  def test_export_writes_csv_and_strict_json(result: EvaluationR
+           esult, tmp_path: Path) -> None:
+      297 -    result.metrics.loc[0, "skill_rmse"] = np.nan  # NaN must b
+          -ecome null, not invalid JSON                                  
+      298 -    paths = export_results(result, tmp_path / "results")      
+      297 +    metrics = result.metrics.copy()                           
+      298 +    metrics.loc[0, "skill_rmse"] = np.nan  # NaN must become n
+          +ull, not invalid JSON                                         
+      299 +    with_nan = EvaluationResult(result.forecasts, metrics, res
+          +ult.bootstrap, result.meta)                                   
+      300 +    paths = export_results(with_nan, tmp_path / "results")    
+      301      names = sorted(p.name for p in paths)
+      302      assert names == [
+      303          "forecast_bootstrap.csv",
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I added the rolling-origin backtest in src/airq/evaluation/ and its tests. The
+  full suite passes (124 tests, 21 of them new). I wrote nothing to results/
+  and didn't commit.
+
+  Files
+
+  - New: src/airq/evaluation/__init__.py (one docstring line).
+  - New: src/airq/evaluation/forecast_eval.py.
+  - New: tests/test_forecast_eval.py. It reuses synthetic_daily and FAST_PARAMS
+    from tests/test_model.py, so test_model.py is unchanged.
+
+  Command
+
+  python -m pytest -q
+  124 passed in 18.28s
+
+  What was done
+
+  - Folds:
+    - The test window is split into blocks of consecutive daily origins (refit
+      every 30 days by default). By default it is the last 730 days of origins,
+      with at least 365 training days required before the first one.
+    - Each block retrains on all data up to its first origin. Everything up to
+      that origin was known then, so this is legal.
+    - Origins whose D+3 target falls past the end of the data are dropped, so
+      every horizon is scored on the same days.
+  - Backtest:
+    - Both the ML forecaster and persistence run on every block. Before
+      predicting, PM2.5 after the block's last origin is blanked, but weather is
+      kept.
+    - The two models are compared only on rows that both scored and that have an
+      observed value.
+    - Each row is labelled heating or warm season by its target day.
+  - Metrics for each season (all / heating / warm) × horizon:
+    - MAE, RMSE, and the skill score against persistence (1 − model ÷
+      persistence) for both.
+    - AQI-category accuracy for both models, using aqi.pm25_to_category.
+    - How often the actual value falls inside the 10–90% range, and the range's
+      average width.
+  - Bootstrap:
+    - A 95% interval for the MAE improvement and for the skill score. Both
+      models are resampled on the same days, in 7-day blocks, because smog
+      episodes make errors on neighbouring days correlated.
+    - p_no_gain is the share of resamples where the ML model is not better.
+  - Export: evaluate() runs the whole backtest and returns the tables plus
+    metadata. export_results() writes forecast_{forecasts,metrics,bootstrap}.csv
+    and forecast_summary.json (strict JSON: NaN is written as null).
+
+  What the tests check
+
+  - Folds: each fold trains only up to its first origin; the folds cover the
+    window with no gaps or overlaps; origins without a D+3 target are dropped;
+    too little training data is rejected; the default window is 730 days.
+  - No leakage: setting all PM2.5 after a mid-window date to 9999 leaves every
+    forecast issued on or before that date unchanged. As a check, I made folds
+    train up to their last origin in a scratch copy, and this test caught the
+    leak.
+  - Metrics: exact MAE, RMSE, skill, AQI accuracy, coverage and width on rows
+    worked out by hand; skill edge cases; heating plus warm counts add up to
+    all.
+  - Bootstrap: resample shape and consecutive blocks; a constant improvement
+    gives a zero-width interval; identical models give zero gain; the interval
+    contains the estimate and is reproducible with the same seed; mismatched
+    inputs are rejected.
+  - Export: the file names, a CSV that reads back correctly, and NaN written as
+    JSON null.
+
+  Open items
+
+  - No real results yet: CLAUDE.md says results come only from python -m airq 
+    ..., and that CLI is Ualkan's and doesn't exist yet. Once it does, it should
+    call evaluate(load_daily()) and then export_results(result). The test
+    numbers come from synthetic data, not real performance.
+  - Optimistic scores: target-day weather comes from the archive, so scores will
+    look better than reality by the weather-forecast error. This is recorded in
+    the meta of the summary JSON.
+  - Season split: the heating/warm split uses the 15 Oct – 15 Apr dates, which
+    are still marked "TO VERIFY".
+
+✻ Worked for 3m 41s · done 7:39 PM
+
+※ recap: The goal is the Almaty Air PM2.5 forecast, and I just added the rolling-origin backtest comparing the ML model to persistence, with all 124 tests passing and nothing committed. Next, review the evaluation code and commit it. (turn off recaps in /config)
