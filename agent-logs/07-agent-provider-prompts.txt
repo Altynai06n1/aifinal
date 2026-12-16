@@ -1,0 +1,299 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ /clear                                                                        
+
+❯ Almaty Air project. Inspect CLAUDE.md, src/airq/config.py, and                
+  src/airq/agent/tools.py. Do NOT modify DECISIONS.md or tools.py unless needed 
+  for clean integration.                                                        
+  First, create src/airq/agent/provider.py: clean OpenAI-compatible             
+  chat/tool-calling client using config/env settings (base_url, api_key, model, 
+  timeout, etc.), injectable/mockable in offline tests.                         
+  Second, create src/airq/agent/prompts.py: system prompt supporting Russian    
+  (ru), Kazakh (kk), and English (en), enforcing strict numeric grounding       
+  (never invent PM2.5, AQI, dates, or weather numbers; always use tool outputs; 
+  state 10-90% uncertainty and abstain/refuse when data is unavailable or out   
+  of scope).                                                                    
+  Third, add offline unit tests in tests/test_agent.py covering provider        
+  request/response handling and trilingual/anti-hallucination prompt rules.     
+                                                                                
+  Do NOT implement loop.py, CLI, Streamlit, or eval yet.                        
+  At the end, list created/modified files, exact pytest command, and a concise  
+  summary for agent-logs/.                                                      
+
+  Read 1 file, listed 1 directory, ran 3 shell commands (ctrl+o to expand)
+
+● The tests file already has tool tests, so I'll add new sections rather than
+  replace it, and I'm writing a small fake client since there's no conftest or
+  ScriptedLLM yet. Next I'll write the provider. · summary
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(src\airq\config.py)
+  ⎿  Added 6 lines
+      20  # Origin = last complete day (yesterday). h=1 is today, h=2 tom
+          orrow, h=3 and h=4 the next two days.
+      21  HORIZONS = (1, 2, 3, 4)
+      22  QUANTILES = (0.1, 0.5, 0.9)
+      23 +                                                               
+      24 +# LLM client defaults. Endpoint, key and model come only from t
+         +he environment                                                 
+      25 +# (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL; see .env.example), rea
+         +d in airq.agent.provider.                                      
+      26 +LLM_TIMEOUT_S = 60.0                                           
+      27 +LLM_MAX_RETRIES = 2                                            
+      28 +LLM_TEMPERATURE = 0.0  # Low temperature, so the eval sees stab
+         +le tool calls from run to run.                                 
+
+● Write(src\airq\agent\provider.py)
+  ⎿  Wrote 249 lines to src\airq\agent\provider.py
+       1 """OpenAI-compatible chat client with tool calling, behind a sma
+         ll interface.
+       2 
+       3 Why this module exists: the agent loop should not know which ven
+         dor it talks to
+       4 (OpenRouter, Anthropic's OpenAI-compatible endpoint, a local Oll
+         ama), and tests
+       5 must run with no network and no real LLM. The loop depends only
+         on the
+       6 `ChatProvider` protocol; `OpenAIChatProvider` is the one real im
+     … +244 lines (~10 KB) (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/airq/agent/provider.py'…)
+  ⎿  17:import json
+     218:        arguments = json.dumps(arguments, ensure_ascii=False)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\airq\agent\provider.py
+
+● The provider is written. Next is the prompt module.
+
+● Write(src\airq\agent\prompts.py)
+  ⎿  Wrote 170 lines to src\airq\agent\prompts.py
+       1 """System prompt for the Almaty Air agent, in one place, for Rus
+         sian, Kazakh and English users.
+       2 
+       3 Why this module exists: the safety rules (only numbers from tool
+         s, state the
+       4 uncertainty, say "I don't know" rather than guess, stay in scope
+         ) must be the
+       5 same for every language and every entry point (CLI, Streamlit, e
+         val). The
+       6 instructions are written in English, which models follow most re
+     … +165 lines (~8 KB) (ctrl+o to expand)
+
+● Now the tests. I'll add them after the existing tool tests and leave those as
+  they are.
+
+● Bash(cat >> tests/test_agent.py <<'EOF'…)
+  ⎿  =================================== ERRORS ===========================
+     =========
+     ____________________ ERROR collecting tests/test_agent.py ____________
+     … +17 lines (ctrl+o to expand)
+  ⎿  Updated tests\test_agent.py +378
+      398      result = run(FORECAST_TOOL, {}, ctx)
+      399      assert_error(result, DATA_UNAVAILABLE)
+      400      assert "fetch" in result["error"]["message"]
+      401 +                                                              
+      402 +                                                              
+      403 +# ============================================================
+          +==== provider                                                 
+      404 +# The provider is tested with a fake client: no network, no re
+          +al LLM, no API key.                                           
+      405 +                                                              
+      406 +from types import SimpleNamespace  # noqa: E402               
+      407 +                                                              
+      408 +import httpx  # noqa: E402                                    
+      409 +from openai.types.chat import ChatCompletion  # noqa: E402    
+      410 +                                                              
+      411 +from airq.agent import prompts  # noqa: E402                  
+      412 +from airq.agent.prompts import (  # noqa: E402                
+      413 +    DATA_UNAVAILABLE as DATA_UNAVAILABLE_TEXT,                
+      414 +    KAZAKH_LETTERS,                                           
+      415 +    LANGUAGE_NAMES,                                           
+      416 +    OUT_OF_SCOPE,                                             
+      417 +    SUPPORTED_LANGUAGES,                                      
+      418 +    build_system_prompt,                                      
+      419 +    detect_language,                                          
+      420 +    fallback_text,                                            
+      421 +    normalize_language,                                       
+      422 +    system_message,                                           
+      423 +)                                                             
+      424 +from airq.agent.provider import (  # noqa: E402               
+      425 +    ChatResponse,                                             
+      426 +    LLMSettings,                                              
+      427 +    OpenAIChatProvider,                                       
+      428 +    ProviderConfigError,                                      
+      429 +    ProviderError,                                            
+      430 +    ToolCall,                                                 
+      431 +    parse_response,                                           
+      432 +    tool_result_message,                                      
+      433 +)                                                             
+      434 +                                                              
+      435 +FAKE_KEY = "sk-test-not-a-real-key"                           
+      436 +ENV = {"LLM_BASE_URL": "http://llm.invalid/v1", "LLM_API_KEY":
+          + FAKE_KEY, "LLM_MODEL": "test-model"}                         
+      437 +USER = [{"role": "user", "content": "Can I run tomorrow?"}]   
+     … +341 lines (ctrl+o to expand)
+
+● The test module fails to import because httpx isn't installed. I'll check
+  which HTTP library this openai version actually uses.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● This openai version uses httpx2, not httpx. Rather than tie the tests to SDK
+  internals, the offline guard will make openai.OpenAI refuse to be constructed
+  at all.
+
+● Bash(python - <<'EOF'
+      p='tests/test_agent.py'…)
+  ⎿  ......................................................................
+     .. [ 79%]
+     F..................
+     … +17 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     tests\test_agent.py
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The stray "25" is coming from the tool names like get_pm25_forecast rather
+  than from a real fact, so I'm skipping numbers attached to letters and
+  simplifying the regex in the fallback test. · summary
+
+● Bash(python - <<'EOF'
+      p='tests/test_agent.py'…)
+  ⎿  730:    allowed = {"0", "3", "10", "90"}
+     732:        assert set(re.findall(r"(?<![\w.])\d+(?:\.\d+)?", prompt))
+      <= allowed
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated tests\test_agent.py +7 -4
+      723 
+      724 
+      725  def test_prompt_contains_no_numeric_facts() -> None:
+      726 -    """Only structural numbers (PM2.5, D+0..D+3, 10/90 percent
+          -iles); any other number would be a fact the model could repeat
+          -."""                                                          
+      727 -    allowed = {"2.5", "0", "3", "10", "90"}                   
+      726 +    """Only structural numbers (D+0..D+3, the 10/90 percentile
+          +s); any other would be a fact the model could repeat.         
+      727 +                                                              
+      728 +    Digits glued to letters (PM2.5, get_pm25_forecast) are nam
+          +es, not values, and are skipped.                              
+      729 +    """                                                       
+      730 +    allowed = {"0", "3", "10", "90"}                          
+      731      for prompt in PROMPTS.values():
+      729 -        assert set(re.findall(r"\d+(?:\.\d+)?", prompt)) <= al
+          -lowed                                                         
+      732 +        assert set(re.findall(r"(?<![\w.])\d+(?:\.\d+)?", prom
+          +pt)) <= allowed                                               
+      733 
+      734 
+      735  def test_system_message_shape() -> None:
+     ...
+      768      for table in (OUT_OF_SCOPE, DATA_UNAVAILABLE_TEXT):
+      769          assert set(table) == set(SUPPORTED_LANGUAGES)
+      770          for code, text in table.items():
+      768 -            assert not re.search(r"\d(?!\.5\))", text.replace(
+          -"PM2.5", "PM")), text                                         
+      771 +            assert not re.search(r"\d", text.replace("PM2.5", 
+          +"")), text                                                    
+      772              assert detect_language(text) == code
+      773      assert any(ch in KAZAKH_LETTERS for ch in OUT_OF_SCOPE["kk
+           "])
+      774 
+
+● All 215 tests pass. The last step is to update the stale docstring in the
+  package __init__.
+
+● Bash(printf '%s\n' '"""LLM agent for Almaty Air: tools, OpenAI-compatible
+      provider and system prompt (the loop comes later)."""' >
+      src/airq/agent/__init__.py && pyth…)
+  ⎿  ......................................................................
+     .  [100%]
+     215 passed in 28.91s
+     … +6 lines (ctrl+o to expand)
+  ⎿  Updated src\airq\agent\__init__.py +1 -1
+      1 -"""LLM agent for Almaty Air: tool definitions (provider and loop
+        - come later)."""                                                
+      1 +"""LLM agent for Almaty Air: tools, OpenAI-compatible provider a
+        +nd system prompt (the loop comes later)."""                     
+
+● I've added the provider, the trilingual system prompt and 52 new offline
+  tests; the full suite passes (215 tests). Nothing is committed yet.
+
+  Files
+
+  Created
+  - src/airq/agent/provider.py: the LLM client.
+    - Reads its settings from environment variables (LLM_BASE_URL, LLM_API_KEY,
+      LLM_MODEL, plus optional LLM_TIMEOUT, LLM_MAX_RETRIES, LLM_TEMPERATURE,
+      LLM_MAX_TOKENS). Missing or bad settings fail before any request is sent.
+    - The API key never shows up when the settings are printed, and it is masked
+      in error messages.
+    - In tests you pass in a fake client; otherwise the real openai.OpenAI
+      client is only created on the first call.
+    - It also accepts replies from local servers that leave out call ids or send
+      arguments as an object instead of a string.
+  - src/airq/agent/prompts.py: the system prompt.
+    - One English prompt, built from your tool name constants. It covers:
+      numbers only from tool results, the 10–90% range on every forecast day,
+      saying "unavailable" when a tool fails or a value is missing, refusing
+      anything beyond D+3, and scope/medical limits.
+    - The reply language can be fixed to ru, kk or en, or left to follow the
+      user's language.
+    - It also has a simple language detector based on the Kazakh-only letters,
+      and short fixed replies (out of scope / data unavailable) in all three
+      languages, with no numbers in them.
+
+  Modified
+  - src/airq/config.py: added three defaults for the LLM client (timeout,
+    retries, temperature).
+  - tests/test_agent.py: added a provider section and a prompts section after
+    the existing tool tests, which are unchanged.
+  - src/airq/agent/__init__.py: docstring only.
+
+  tools.py and DECISIONS.md are untouched; DECISIONS.md doesn't exist in the
+  repo.
+
+  Test command
+
+  python -m pytest -q
+  215 passed in 28.91s
+
+  Points to check
+
+  - Kazakh and Russian texts: the fixed replies need a check by a native
+    speaker. They're marked "TO VERIFY" in prompts.py.
+  - Language detector: it reads a short Kazakh question written without the
+    Kazakh-only letters as Russian. The prompt still tells the model to reply in
+    the user's language, so this only matters if code relies on the detector.
+  - Offline guard: your openai 3.71 uses httpx2, not httpx. So the tests block
+    network access by making openai.OpenAI refuse to be created at all.
+  - For DECISIONS.md (team to write): the prompt instructions are in English for
+    every language, with only the reply language changing. Temperature defaults
+    to 0 so the eval gets stable tool calls.
+
+  Summary for agent-logs/
+
+  ▎ Added airq.agent.provider: an OpenAI-compatible chat client with tool 
+  ▎ calling. Settings come from environment variables only and fail fast when 
+  ▎ missing or invalid. The API key is hidden from printed settings and masked 
+  ▎ in errors. The client can be swapped for a fake in tests and is created on 
+  ▎ first use. Replies are parsed into ChatResponse/ToolCall, with helpers that 
+  ▎ format the assistant and tool messages for the next request. Added 
+  ▎ airq.agent.prompts: one shared system prompt for ru/kk/en. It covers numbers
+  ▎ only from tool results, the 10–90% range on forecasts, saying "unavailable"
+  ▎ when a tool fails, the D+3 limit, and scope/medical limits. Reply language 
+  ▎ can be fixed or follow the user; language detection by script; fixed 
+  ▎ fallback replies without numbers. Added 52 offline tests (fake client, real 
+  ▎ SDK response types built offline, creating a real client fails the test): 
+  ▎ settings, request payloads, parsing, key masking, provider → execute_tool 
+  ▎ fit; prompt rules identical in every language, no numeric facts in the 
+  ▎ prompt, language handling. pytest -q: 215 passed. Agent loop, CLI, Streamlit
+  ▎ and eval not started.
+
+✻ Baked for 4m 52s · done 1:19 AM
