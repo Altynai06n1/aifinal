@@ -1,0 +1,288 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ It's the next step for the "Almaty Air" project.                              
+  Inspect PLAN.md, CLAUDE.md, pyproject.toml, src/airq/config.py,               
+  src/airq/aqi.py, and src/airq/data/. 1) Create the forecasting package in     
+  src/airq/model/: Feature engineering from daily PM2.5 lags/rolling stats,     
+  calendar/seasonality features (especially winter heating/inversion            
+  seasonality in Almaty), and meteorological features (temperature, humidity,   
+  wind, precipitation, pressure/boundary layer) without any data leakage;       
+  Persistence baseline ("tomorrow = today" / last observed PM2.5 carried across 
+  horizons D+0..D+3); Direct multi-horizon ML forecasting models for D+0, D+1,  
+  D+2, and D+3 predicting point forecast + 10th and 90th quantiles (10–90%      
+  prediction interval), plus clean train/save/load/predict interfaces. 2) Add   
+  offline unit tests in tests/test_model.py using synthetic/fixture daily       
+  datasets verifying no future leakage, valid quantile ordering (q10 <= q50 <=  
+  q90), horizon shapes (D+0..D+3), and model serialization/loading.             
+                                                                                
+  Do NOT implement the historical rolling-origin backtest script or CLI/agent   
+  yet. Keep changes strictly scoped to src/airq/model/ and tests/test_model.py. 
+  At the end, provide: created/modified files, exact pytest command to run, a   
+  concise summary of what was done and tested.                                  
+
+  Read 1 file, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● Config and the AQI and data modules are inspected, and the horizon convention
+  (h=1 is D+0 through h=4 at D+3) stays as is. Since tests/conftest.py and
+  DECISIONS.md don't exist and the change is limited to src/airq/model/ and
+  tests/test_model.py, I'll put fixtures in the test file and flag the
+  DECISIONS.md entries at the end; writing the package now. · summary
+
+● Write(src\airq\model\features.py)
+  ⎿  Wrote 163 lines to src\airq\model\features.py
+       1 """Features for the direct multi-horizon PM2.5 forecast.
+       2 
+       3 Row convention: one row per *origin* date t, the last complete d
+         ay with
+       4 observations. Horizon h targets the daily mean PM2.5 on t+h; wit
+         h origin =
+       5 yesterday, h=1 is today (D+0) and h=4 is D+3 (see `config.HORIZO
+         NS`).
+       6 
+       7 Leakage rule: PM2.5 enters only through backward-looking operati
+     … +157 lines (~6 KB) (ctrl+o to expand)
+
+● Write(src\airq\model\schema.py)
+  ⎿  Wrote 70 lines to src\airq\model\schema.py
+       1 """Shared forecast output format, so the ML model and the baseli
+         ne can be swapped in an evaluation."""
+       2 from __future__ import annotations
+       3 
+       4 from typing import Iterable
+       5 
+       6 import numpy as np
+       7 import pandas as pd
+       8 
+       9 FORECAST_COLUMNS: tuple[str, ...] = (
+     … +61 lines (ctrl+o to expand)
+
+● Write(src\airq\model\baseline.py)
+  ⎿  Wrote 43 lines to src\airq\model\baseline.py
+       1 """Persistence baseline: every horizon gets the last observed da
+         ily mean.
+       2 
+       3 This is the "same as yesterday" baseline from PLAN.md. The ML mo
+         del must beat
+       4 it to be worth anything. It has no uncertainty model, so q10 and
+          q90 are NaN,
+       5 not a fake zero-width interval.
+       6 """
+       7 from __future__ import annotations
+     … +36 lines (ctrl+o to expand)
+
+● Write(src\airq\model\quantile.py)
+  ⎿  Wrote 191 lines to src\airq\model\quantile.py
+       1 """Direct multi-horizon quantile forecaster: one gradient-boosti
+         ng model per (horizon, quantile).
+       2 
+       3 Why direct, not recursive: feeding a D+0 prediction back in as a
+          lag compounds
+       4 errors, and the quantiles of a recursive chain are not the quant
+         iles of the
+       5 target. Why quantile loss: the product shows a 10-90 % range. Th
+         e point forecast
+       6 is the median (q50). It minimises absolute error, which is the h
+     … +186 lines (~8 KB) (ctrl+o to expand)
+
+● Write(src\airq\model\__init__.py)
+  ⎿  Wrote 23 lines to src\airq\model\__init__.py
+       1 """Forecast layer: leakage-safe features, persistence baseline, 
+         quantile models."""
+       2 from airq.model.baseline import PersistenceForecaster
+       3 from airq.model.features import (
+       4     is_heating_season,
+       5     make_features,
+       6     make_target,
+       7     training_table,
+       8 )
+       9 from airq.model.quantile import NotFittedError, QuantileForecast
+     … +15 lines (ctrl+o to expand)
+
+● Update(src\airq\model\quantile.py)
+  ⎿  Added 3 lines, removed 3 lines
+      45 
+      46 
+      47  def sort_quantiles(values: np.ndarray) -> np.ndarray:
+      48 -    """Separately fitted quantile models can cross. Sorting eac
+         -h row is the standard fix.                                     
+      48 +    """Separately fitted quantile models can cross, and an inte
+         +rval with q10 > q90 is meaningless.                            
+      49 
+      50 -    Sorting each row of independently fitted quantiles (monoton
+         -e rearrangement,                                               
+      51 -    Chernozhukov et al. 2010) never makes the quantile loss wor
+         -se.                                                            
+      50 +    Sorting each row ("monotone rearrangement", Chernozhukov et
+         + al. 2010) is the                                              
+      51 +    standard fix. It changes nothing when the models do not cro
+         +ss.                                                            
+      52      """
+      53      return np.sort(values, axis=1)
+      54 
+
+● Now the tests.
+
+● Write(tests\test_model.py)
+  ⎿  Wrote 352 lines to tests\test_model.py
+       1 """Offline tests for the forecast layer: features, persistence b
+         aseline, quantile models.
+       2 
+       3 All data is synthetic: winter-heavy PM2.5 driven by an AR(1) pro
+         cess plus
+       4 temperature and mixing height, so the models have a learnable si
+         gnal.
+       5 """
+       6 from __future__ import annotations
+       7 
+     … +345 lines (ctrl+o to expand)
+
+● Tidying one test I wrote loosely, then running.
+
+● Update(tests\test_model.py)
+  ⎿  Added 4 lines, removed 4 lines
+      130      # Drop a date entirely: pm_lag1 for the day after must be 
+           NaN, not the day before the gap.
+      131      gap = pd.Timestamp("2022-02-10")
+      132      features = make_features(daily.drop(index=gap), 1)
+      133 -    assert pd.isna(features.loc[gap + pd.Timedelta(days=1), "p
+          -m_lag1"])                                                     
+      134 -    assert features.loc[gap + pd.Timedelta(days=2), "pm_lag2"]
+          - == pytest.approx(                                            
+      135 -        daily.loc[gap, "pm25_mean"]                           
+      136 -    ) or pd.isna(features.loc[gap + pd.Timedelta(days=2), "pm_
+          -lag2"])                                                       
+      133 +    after = gap + pd.Timedelta(days=1)                        
+      134 +    assert pd.isna(features.loc[after, "pm_lag1"])            
+      135 +    assert features.loc[after, "pm_lag0"] == daily.loc[after, 
+          +"pm25_mean"]                                                  
+      136 +    assert pd.isna(features.loc[after + pd.Timedelta(days=1), 
+          +"pm_lag2"])                                                   
+      137 
+      138 
+      139  def test_target_weather_and_precip_window(daily: pd.DataFrame)
+            -> None:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 39 tests pass on the first run. Next I'll check whether the coverage value
+  sits near its bounds and confirm the leakage test catches a planted leak in a
+  scratch copy outside the repo. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I built the forecasting package in src/airq/model/ and its tests in
+  tests/test_model.py. The full suite passes (103 tests, 39 of them new). I
+  didn't touch any other file and didn't commit.
+
+  Files (all new)
+
+  - src/airq/model/__init__.py: public API.
+  - src/airq/model/features.py: builds the features with no leakage.
+  - src/airq/model/schema.py: one output format shared by the model and the
+    baseline, plus D+0..D+3 labels.
+  - src/airq/model/baseline.py: PersistenceForecaster.
+  - src/airq/model/quantile.py: QuantileForecaster with fit, predict, save and
+    load.
+  - tests/test_model.py: the 39 new tests.
+
+  Command
+
+  python -m pytest -q
+  103 passed in 7.80s
+
+  What was done
+
+  - Horizons: I kept the existing config.HORIZONS = (1,2,3,4). The origin is
+    yesterday (the last complete day), so h=1 is D+0 (today) through h=4 = D+3.
+    Each output row has origin, horizon, lead, target_date, pm25, q10, q50, q90.
+  - Features (one row per origin):
+    - PM2.5 history: values for the last few days, 3/7/30-day rolling means,
+      7-day spread, daily max, and day-to-day change. These only look backward
+      from the origin, and a missing date becomes an empty row so "yesterday"
+      never points at the wrong day.
+    - Weather on the origin day: observed temperature, humidity, wind and
+      boundary layer height.
+    - Weather on the target day: temperature (including min–max range),
+      humidity, pressure, wind speed and direction, and boundary layer height,
+      plus how temperature and pressure change from the origin day. It also has
+      total precipitation between the origin and the target day.
+    - Calendar of the target day: seasonal cycle, day of week, weekend, and a
+      heating-season flag.
+  - Persistence baseline: carries the last observed PM2.5 across all horizons,
+    filling gaps of up to 3 days. It has no uncertainty model, so its q10 and
+    q90 are empty (NaN) rather than a fake zero-width range.
+  - ML model: one gradient-boosting model per horizon and quantile (4 × 3 = 12),
+    trained on log(1 + PM2.5).
+    - The point forecast is the median (q50). Any crossed quantiles are sorted
+      so q10 ≤ q50 ≤ q90, and forecasts are never negative.
+    - fit(daily, end=...) cuts the data before building targets, so training
+      never sees PM2.5 after end. The rolling-origin backtest can build on this
+      later.
+    - predict(history, origins=None, weather_forecast=None) uses forecast
+      weather for target days and ignores any PM2.5 column in that forecast.
+    - save/load use joblib with format and kind checks, and a model trained on
+      an older feature set fails loudly.
+
+  What the tests check
+
+  - No leakage: setting all PM2.5 after the origin to 9999 changes neither the
+    features nor the predictions. Changing only the target day's PM2.5 doesn't
+    change its own row. Training with fit(end=...) is unaffected by later
+    targets.
+  - The leak test works: in a scratch copy I added a feature that reads
+    tomorrow's PM2.5, and the test caught it.
+  - Output shape: 4 rows per origin, labelled D+0..D+3, with the right target
+    dates.
+  - Quantiles: q10 ≤ q50 ≤ q90, all non-negative, point equal to q50; crossed
+    values get sorted.
+  - Baseline: short gaps are filled and longer ones are not; future data has no
+    effect.
+  - Saving and loading: a loaded model gives identical predictions; foreign
+    files, old formats and feature mismatches are rejected; an unfitted model
+    refuses to predict or save.
+
+  Open items
+
+  1. Optimistic backtests: training uses archive weather for target days, but in
+     real use that weather comes from a forecast, so backtest scores will look
+     better than reality by the size of the weather-forecast error.
+  2. DECISIONS.md: CLAUDE.md requires a sentence per feature in DECISIONS.md,
+     which doesn't exist yet. I kept to your scope, so the reasons are in the
+     features.py docstrings for now. I can write the entries in a separate
+     commit, including the point above.
+  3. Heating season dates: I used 15 Oct – 15 Apr inclusive, marked "TO VERIFY"
+     in the code. I'm not sure of the official Almaty dates, and they may change
+     each year.
+  4. Interval on synthetic data: with the fast test settings, the q10–q90 range
+     covers 67% of synthetic outcomes against a nominal 80%. The test only
+     requires 50–98%, so it isn't calibrating anything. This is not an
+     evaluation result; real numbers have to come from the backtest via python 
+     -m airq.
+
+✻ Cooked for 4m 47s · done 6:12 PM
+
+❯ No, we will write DECISIONS.md by ourselves                                   
+
+  Ran 1 shell command, wrote 1 memory (ctrl+o to expand)
+
+● I won't touch DECISIONS.md, and I've saved that to memory so I won't offer
+  again in future sessions.
+
+  The reasons for each feature (why it's known at prediction time) are in the
+  docstrings of src/airq/model/features.py if you want to draw on them. Here are
+  the points worth recording:
+
+  - PM2.5 features: they only look backward from the origin day. A missing day
+    becomes an explicit empty row, never skipped.
+  - Target-day weather: in real use it comes from the Open-Meteo forecast.
+    Training uses archive weather instead ("perfect prognosis"), so backtest
+    scores will look better than reality.
+  - Target-day calendar: known in advance. The heating-season dates (15 Oct – 15
+    Apr) still need checking against an official source.
+  - Point forecast: it's the median (q50), trained on log(1 + PM2.5), with
+    crossed quantiles sorted.
+
+✻ Churned for 9s · done 6:20 PM
