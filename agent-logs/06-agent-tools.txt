@@ -1,0 +1,170 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ Continuing the "Almaty Air" project.                                          
+  Inspect PLAN.md, CLAUDE.md, pyproject.toml, src/airq/config.py,               
+  src/airq/aqi.py, src/airq/data/, and src/airq/model/.                         
+  Do NOT touch DECISIONS.md.                                                    
+  First, create src/airq/agent/tools.py defining the 4 air-quality agent tools  
+  (schemas + execution helpers) that wrap existing functions from airq.aqi,     
+  airq.data, and airq.model without duplicating domain formulas or inventing    
+  numbers: forecast PM2.5 & AQI (D+0..D+3 point + 10-90% interval + AQI &       
+  category); historical PM2.5 & AQI lookup; Almaty weather outlook/conditions;  
+  health/activity guidance & AQI threshold lookup (clearly non-medical general  
+  guidance); Return structured error payloads when data/model/inputs are        
+  unavailable so the agent never guesses.                                       
+  Second, add unit tests for the 4 tools in tests/test_agent.py.                
+                                                                                
+  Do NOT implement provider.py, prompts.py, loop.py, CLI, Streamlit, or eval    
+  yet.                                                                          
+  At the end, list created/modified files, exact pytest command, and a concise  
+  summary for agent-logs/.                                                      
+
+  Read 1 file, listed 2 directories, ran 2 shell commands (ctrl+o to expand)
+
+● I've read the modules and settled on a design: an injected ToolContext so
+  tests run offline, plus four tools that return error dicts rather than
+  raising. Writing tools.py now. · summary
+
+● Write(src\airq\agent\tools.py)
+  ⎿  Wrote 570 lines to src\airq\agent\tools.py
+       1 """The four agent tools: JSON schemas for the LLM plus the code 
+         that runs them.
+       2 
+       3 Why this module exists: the agent must never invent numbers. Eve
+         ry number it can
+       4 quote comes from here, and here every number comes from `airq.aq
+         i`, `airq.data`
+       5 or `airq.model`. No formula is repeated in this file. When an in
+         put is missing
+       6 (no dataset, no model, no weather, stale history, bad arguments)
+     … +565 lines (~24 KB) (ctrl+o to expand)
+
+● Now a small cleanup of the history units, plus clearer wording for the
+  interval, and then the package __init__.
+
+● Bash(python - <<'EOF'
+      p='src/airq/agent/tools.py'…)
+  ⎿  4
+  ⎿  Created src\airq\agent\__init__.py +1
+      1 +"""LLM agent for Almaty Air: tool definitions (provider and loop
+        + come later)."""                                                
+  ⎿  … +1 file changed
+     src\airq\agent\tools.py
+
+● Next, the tests. They use a local synthetic dataset, a fake forecaster with
+  fixed outputs (so results can be checked exactly), and one integration test
+  with a real fast QuantileForecaster.
+
+● Write(tests\test_agent.py)
+  ⎿  Wrote 400 lines to tests\test_agent.py
+       1 """Offline tests for the four agent tools: synthetic history, fa
+         ke weather, fake or tiny models.
+       2 
+       3 What matters most: every number in a payload comes from `airq.aq
+         i` / the model,
+       4 today's PM2.5 never reaches the forecaster, and every failure is
+          a structured
+       5 error, never an exception or a made-up value.
+       6 """
+       7 from __future__ import annotations
+     … +393 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 25 pass. Now the full suite:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've added the four agent tools in src/airq/agent/tools.py with 25 offline
+  tests, and the full suite passes (149 tests). Nothing is committed yet.
+
+  Files
+
+  - Created: src/airq/agent/__init__.py (one-line docstring),
+    src/airq/agent/tools.py, tests/test_agent.py
+  - Modified: none. DECISIONS.md is untouched. agent-logs/05-eval.txt was
+    already modified before this session (a trailing space); I didn't change it.
+
+  Test command
+
+  python -m pytest -q
+  149 passed in 28.70s
+  python -m pytest -q tests/test_agent.py runs only the new tests: 25 passed.
+
+  Points for the team to note in DECISIONS.md
+
+  I didn't edit it. These are the choices worth recording there:
+  - No leakage in the forecast tool: the forecast always starts from yesterday.
+    Today's PM2.5 is what D+0 predicts, so the tool cuts history at yesterday
+    before calling the model. There is a test that checks this.
+  - Errors instead of fallbacks: the forecast tool refuses to run if yesterday's
+    PM2.5 is missing or if forecast weather is missing for any requested day.
+    It returns an error rather than letting the model run on NaN inputs.
+
+  To check against the sources (marked TO VERIFY in the code)
+
+  - The guidance wording and the list of sensitive groups are my adaptation of
+    the EPA/AirNow messages. They need checking against airnow.gov.
+  - The weather units are Open-Meteo's defaults as I understand them, since our
+    client doesn't set any unit parameter. In particular, I assumed wind speed
+    is in km/h.
+
+  CLAUDE.md refers to tests/conftest.py fixtures and a ScriptedLLM, but neither
+  exists yet, so test_agent.py builds its own synthetic data. ScriptedLLM
+  belongs with the agent loop, which is a later step.
+
+  Summary for agent-logs/
+
+  06-agent-tools
+  Task: four agent tools (schemas + execution) and their unit tests. No 
+  provider, prompts,
+  loop, CLI, Streamlit or eval yet. DECISIONS.md not touched.
+
+  Created src/airq/agent/__init__.py, src/airq/agent/tools.py, 
+  tests/test_agent.py.
+
+  Design:
+  - ToolContext holds the injected inputs: daily history, forecaster, weather 
+  fetcher, Almaty
+    "today", and the reason any of them is unavailable. from_disk() loads 
+  daily.csv and the
+    model; a missing file becomes a reported reason, not a crash.
+  - TOOL_SCHEMAS (OpenAI function format, additionalProperties=false) plus
+    execute_tool(name, args, ctx), which never raises. Errors come back as
+    {ok: false, error: {code, message, instruction: "do not estimate"}}. Codes: 
+  invalid_arguments,
+    unknown_tool, data_unavailable, model_unavailable, weather_unavailable, 
+  stale_data,
+    out_of_range, internal_error.
+  - get_pm25_forecast: D+0..D+3 point (q50), 10-90% interval, AQI and category 
+  for the point
+    and both interval ends. Origin is yesterday, so today's PM2.5 never reaches 
+  the model.
+    Errors on stale history, missing weather for any requested day, or no model.
+  - get_pm25_history: wraps recent_history (complete past days only); null days 
+  stay null.
+  - get_weather_outlook: daily forecast weather via to_records, with units and 
+  D+n labels.
+  - get_health_guidance: category from pm25, aqi or category (only one allowed),
+  verdict
+    ok/caution/reduce/avoid for general or sensitive groups, threshold table 
+  read from
+    aqi.BANDS, non-medical disclaimer. The advice text contains no numbers.
+  - No domain formulas duplicated: AQI and categories come from airq.aqi, 
+  rounding from
+    to_records, forecasts from forecaster.predict.
+
+  Tests (offline, network calls blocked): exact numbers checked against 
+  classify_pm25 using a
+  fake forecaster; the model never sees today's PM2.5; persistence model gives 
+  no interval;
+  real QuantileForecaster integration; every error path; strict JSON for every 
+  payload;
+  advice gets stricter as the category worsens.
+  TO VERIFY: guidance wording (AirNow), Open-Meteo default units (wind km/h).
+  Result: python -m pytest -q -> 149 passed.
+
+✻ Cooked for 4m 31s · done 1:02 AM

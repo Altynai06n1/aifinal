@@ -183,7 +183,7 @@
   - No leakage: setting all PM2.5 after a mid-window date to 9999 leaves every
     forecast issued on or before that date unchanged. As a check, I made folds
     train up to their last origin in a scratch copy, and this test caught the
-    leak.
+    leak. 
   - Metrics: exact MAE, RMSE, skill, AQI accuracy, coverage and width on rows
     worked out by hand; skill edge cases; heating plus warm counts add up to
     all.
