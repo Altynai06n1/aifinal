@@ -1,0 +1,608 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ First, inspect PLAN.md, CLAUDE.md, pyproject.toml, and the current structure  
+  of src/airq/ and tests/. 1) Create src/airq/aqi.py to compute AQI values and  
+  air quality categories from PM2.5 concentrations (with clear type hints,      
+  docstrings, and handling of boundary/edge cases such as zero, low/high        
+  values, or invalid inputs). 2) Add unit tests for AQI in tests/test_aqi.py    
+  (or tests/test_data.py) that run reliably with pytest.                        
+  Do NOT implement the Open-Meteo client, forecasting model, evaluation, CLI,   
+  or other modules yet. Keep changes strictly scoped to AQI and its tests. At   
+  the end, provide: created/modified files, exact pytest command to run, a      
+  concise summary of what was done and tested so I can save it to agent-logs/.  
+
+  Listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● Context is set: aqi.py sits in the forecast area of PLAN.md, tests/ is still
+  empty, and the project runs Python 3.10. I'm flagging the AQI breakpoints as a
+  domain fact to check against the source, since CLAUDE.md requires that. 
+  · summary
+
+● Write(src\airq\aqi.py)
+  ⎿  Wrote 133 lines to src\airq\aqi.py
+       1 """PM2.5 -> US EPA Air Quality Index (AQI) and category.
+       2 
+       3 Why this module exists: users decide on actions ("can I run?") f
+         rom a category,
+       4 not from µg/m³. The forecast evaluation also scores AQI-category
+          accuracy, so
+       5 the model, the agent and the evaluation must all share one conve
+         rsion.
+       6 
+       7 Breakpoints: US EPA PM2.5 table as revised in February 2024 (eff
+     … +127 lines (~4 KB) (ctrl+o to expand)
+
+● Write(tests\test_aqi.py)
+  ⎿  Wrote 115 lines to tests\test_aqi.py
+       1 """Tests for PM2.5 -> AQI conversion. Offline, no fixtures neede
+         d."""
+       2 from __future__ import annotations
+       3 
+       4 import math
+       5 
+       6 import numpy as np
+       7 import pytest
+       8 
+       9 from airq.aqi import (
+     … +106 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The project venv has no pytest yet. pytest is already listed in pyproject.toml
+  under [dev], so this isn't a new dependency. I'll check what's installed and
+  add pytest.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The project's dependencies aren't installed in the venv, so I'll make the one
+  numpy test skip when numpy is missing rather than install every package for
+  this task. · summary
+
+● Bash(python - <<'EOF'
+      p="tests/test_aqi.py"…)
+  ⎿  ..................s............
+        [100%]
+     30 passed, 1 skipped in 0.07s
+  ⎿  Updated tests\test_aqi.py +115 -115
+        1 -"""Tests for PM2.5 -> AQI conversion. Offline, no fixtures nee
+          -ded."""                                                       
+        2 -from __future__ import annotations                            
+        3 -                                                              
+        4 -import math                                                   
+        5 -                                                              
+        6 -import numpy as np                                            
+        7 -import pytest                                                 
+        8 -                                                              
+        9 -from airq.aqi import (                                        
+       10 -    AQI_MAX,                                                  
+       11 -    BANDS,                                                    
+       12 -    CATEGORIES,                                               
+       13 -    GOOD,                                                     
+       14 -    HAZARDOUS,                                                
+       15 -    MODERATE,                                                 
+       16 -    UNHEALTHY,                                                
+       17 -    USG,                                                      
+       18 -    VERY_UNHEALTHY,                                           
+       19 -    AqiResult,                                                
+       20 -    aqi_to_category,                                          
+       21 -    classify_pm25,                                            
+       22 -    pm25_to_aqi,                                              
+       23 -    pm25_to_category,                                         
+       24 -    truncate_pm25,                                            
+       25 -)                                                             
+       26 -                                                              
+       27 -                                                              
+       28 -@pytest.mark.parametrize(                                     
+       29 -    ("pm25", "aqi", "category"),                              
+       30 -    [                                                         
+       31 -        (0.0, 0, GOOD),                                       
+       32 -        (9.0, 50, GOOD),                                      
+       33 -        (9.1, 51, MODERATE),                                  
+       34 -        (35.4, 100, MODERATE),                                
+       35 -        (35.5, 101, USG),                                     
+       36 -        (55.4, 150, USG),                                     
+       37 -        (55.5, 151, UNHEALTHY),                               
+       38 -        (125.4, 200, UNHEALTHY),                              
+       39 -        (125.5, 201, VERY_UNHEALTHY),                         
+       40 -        (225.4, 300, VERY_UNHEALTHY),                         
+     … +190 lines (ctrl+o to expand)
+
+● I added the AQI module and its tests. pytest -q gives 30 passed, 1 skipped;
+  the skipped test needs numpy, which isn't installed in the venv yet. I didn't
+  touch anything outside AQI and didn't commit.
+
+  Breakpoints need checking. I used the US EPA PM2.5 table from the 2024
+  revision (24-hour means, which fits our daily forecast). I wrote it from
+  memory, so please check the numbers against the EPA AQI Technical Assistance
+  Document before anyone relies on them. The module docstring says the same
+  thing.
+
+  ┌────────────────────────────────┬───────────────┬─────────┐
+  │            Category            │ PM2.5 (µg/m³) │   AQI   │
+  ├────────────────────────────────┼───────────────┼─────────┤
+  │ Good                           │ 0.0–9.0       │ 0–50    │
+  ├────────────────────────────────┼───────────────┼─────────┤
+  │ Moderate                       │ 9.1–35.4      │ 51–100  │
+  ├────────────────────────────────┼───────────────┼─────────┤
+  │ Unhealthy for Sensitive Groups │ 35.5–55.4     │ 101–150 │
+  ├────────────────────────────────┼───────────────┼─────────┤
+  │ Unhealthy                      │ 55.5–125.4    │ 151–200 │
+  ├────────────────────────────────┼───────────────┼─────────┤
+  │ Very Unhealthy                 │ 125.5–225.4   │ 201–300 │
+  ├────────────────────────────────┼───────────────┼─────────┤
+  │ Hazardous                      │ 225.5–325.4   │ 301–500 │
+  └────────────────────────────────┴───────────────┴─────────┘
+
+  Files
+
+  - Created src/airq/aqi.py
+  - Created tests/test_aqi.py
+  - Changed in the environment, not the repo: I installed pytest>=7 into .venv.
+    It was already listed in pyproject.toml under [dev], so it isn't a new
+    dependency.
+
+  Command
+
+  python -m pytest -q
+  or, to run only these tests: python -m pytest -q tests/test_aqi.py
+
+  Summary for agent-logs/
+
+  Task: add the PM2.5 → AQI conversion and its unit tests, and nothing else (no
+  Open-Meteo client, model, evaluation or CLI).
+
+  src/airq/aqi.py (standard library only):
+  - The table: the six categories are constants, and BANDS holds the breakpoints
+    as fixed (frozen) dataclass rows.
+  - truncate_pm25: cuts the value down to 0.1 µg/m³ (EPA truncates rather than
+    rounds), with a small tolerance so floating-point noise doesn't push a value
+    into the band below.
+  - pm25_to_aqi: maps the value onto its band in a straight line and rounds
+    halves up. Python's round() would round halves to the nearest even number,
+    which isn't what EPA does. Anything above 325.4 is capped at AQI 500 /
+    Hazardous.
+  - pm25_to_category / aqi_to_category: give the category from a concentration
+    or from an AQI value.
+  - classify_pm25 → AqiResult(pm25, aqi, category): one call for the future
+    agent tools, so every number the agent quotes comes from code.
+  - Bad input: NaN, ±inf and negative values raise ValueError. None, strings,
+    booleans and lists raise TypeError. Python ints/floats and numpy numbers are
+    accepted.
+
+  tests/test_aqi.py (31 tests, offline, no fixtures):
+  - Both edges of every band, for AQI and category.
+  - Values inside a band (4.5 → 25, 12.0 → 56) and zero.
+  - Truncation instead of rounding (9.09 is still Good), and floating-point
+    noise.
+  - The cap above the table.
+  - AQI never goes down as PM2.5 goes up, checked for 0–399.9.
+  - Bad values and bad types are rejected.
+  - The table has no gaps and is in order.
+
+  Result: 30 passed, 1 skipped in 0.07s. The skipped test is the numpy one; it
+  uses pytest.importorskip, so it runs automatically once numpy is installed.
+
+  Open points:
+  - Someone needs to check the breakpoints against the EPA source.
+  - Capping at 500 above 325.4 is a design choice and could be recorded in
+    DECISIONS.md. I didn't change that file to stay within scope.
+
+✻ Churned for 1m 24s · done 4:59 PM
+
+❯ /export                                                                       
+  ⎿  Conversation exported to C:\dev\almatyair\aifinal\2026-12-16-170052-first-i
+     nspect-planmd-claudemd-pyprojecttoml.txt
+
+※ recap: I added the PM2.5-to-AQI conversion and its tests for the Almaty Air forecast, and they pass (30 passed, 1 skipped). Next, check the breakpoint numbers against the official EPA AQI document, since I wrote them from memory. (turn off recaps in /config)
+
+❯ We are continuing the "Almaty Air" project.                                   
+  1) Inspect PLAN.md, CLAUDE.md, pyproject.toml, src/airq/config.py, and        
+  src/airq/aqi.py. Create the Open-Meteo client and daily dataset builder in    
+  src/airq/data/ (using free Open-Meteo endpoints with no API keys): Air        
+  Quality API (hourly pm2_5 for Almaty), Historical Weather API (archived       
+  daily/hourly meteorological variables for Almaty), Forecast Weather API       
+  (upcoming days meteorological forecast for Almaty).                           
+  2) Aggregate hourly data cleanly into a daily Almaty dataset with proper      
+  timezone handling (Asia/Almaty), missing-value handling, and clean public     
+  functions/interfaces that downstream forecasting models (D+0..D+3) and agent  
+  tools (history & weather) can call directly.                                  
+  3) Add thorough offline unit tests in tests/test_data.py using mocked HTTP    
+  responses / fixtures so pytest passes reliably without network access.        
+                                                                                
+  Do NOT implement the ML forecasting model, evaluation scripts, CLI, or agent  
+  yet. Keep changes strictly scoped to src/airq/data/ and tests/test_data.py.   
+  At the end, provide: created/modified files, exact pytest command to run, a   
+  concise summary of what was done and tested.                                  
+
+  Ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+● This touches more than one file, so CLAUDE.md asks me to propose a plan and
+  wait before writing code. Here is what I found and what I'd do.
+
+  What I found
+
+  - src/airq/data/, model/, agent/ and evaluation/ exist but are empty. There's
+    no __init__.py and no DECISIONS.md yet.
+  - The venv has only pytest. pandas, numpy and requests are listed in
+    pyproject.toml but not installed. The data code and its tests need pandas.
+  - PLAN.md puts src/airq/data/ under Yerassyl's area. I'll go ahead since you
+    asked, but you may want to let them know.
+
+  Proposed plan
+
+  1. src/airq/data/openmeteo.py: the HTTP client only
+  - Three functions: fetch_air_quality(start, end), fetch_weather_archive(start,
+    end) and fetch_weather_forecast(days=4). Each returns an hourly DataFrame
+    with a local-time time column.
+  - Three endpoints:
+    - air-quality-api.open-meteo.com/v1/air-quality for pm2_5
+    - archive-api.open-meteo.com/v1/archive for past weather
+    - api.open-meteo.com/v1/forecast for the coming days
+  - Every request sends timezone=Asia/Almaty, so the API returns local
+    timestamps.
+  - Each function takes an optional session argument, so tests can pass in a
+    fake session and nothing touches the network. There's a timeout, one simple
+    retry, and a clear error when the JSON doesn't have the expected shape.
+
+  2. src/airq/data/dataset.py: daily aggregation and the public interface
+  - hourly_to_daily(df): groups by the local calendar day.
+    - PM2.5 → pm25_mean, pm25_max
+    - temperature → mean, min and max
+    - precipitation → daily sum
+    - humidity, pressure, wind speed and boundary layer height → mean
+    - wind direction → averaged as wind components (u/v) rather than raw
+      degrees, which don't average correctly
+    - a coverage count per day
+  - Missing values: a day with fewer than 18 valid hours of a variable gets NaN
+    for that variable. I won't interpolate across days, because filling gaps
+    from neighbouring days could pull in information from the target day. NaNs
+    stay in the table, and the gradient boosting model handles them natively.
+  - build_daily_dataset(start, end): joins air quality and weather into one
+    table, one row per date. save_daily and load_daily read and write
+    data/processed/daily.csv.
+  - Entry points for the agent tools: recent_history(df, days) and
+    weather_outlook(days) return plain daily records. They only read data and
+    contain no agent logic.
+
+  3. src/airq/data/__init__.py: re-exports the public functions.
+
+  4. tests/test_data.py: offline, using a fake session with canned JSON. It will
+  check:
+  - the URLs and parameters sent, including timezone
+  - JSON parsing into DataFrames
+  - daily grouping by local day
+  - the 18-hour coverage rule turning a day into NaN
+  - precipitation summed rather than averaged
+  - wind-direction averaging around 350°/10°
+  - that a malformed response raises an error
+  - that the forecast covers D+0..D+3
+  - the CSV save/load round trip
+
+  Facts I'm not sure about (need checking against the docs)
+
+  1. Weather variable names: temperature_2m, relative_humidity_2m,
+     wind_speed_10m, wind_direction_10m, precipitation, surface_pressure. I'm
+     not sure the archive API offers boundary_layer_height. I'll treat it as
+     optional: a NaN column if it's missing, not a failure.
+  2. How far back CAMS pm2_5 goes in the Air Quality API, and whether it covers
+     AIRQ_HISTORY_START=2023-01-01.
+  3. Almaty's UTC offset changed: I believe Kazakhstan moved Almaty from UTC+6
+     to UTC+5 in March 2024. If so, the API's timezone handling covers it, and
+     I'll add a test for a day around the switch. Please confirm the date.
+
+  Can I install the project's declared dependencies into .venv with pip install 
+  -e ".[dev]" (one-time network access), and go ahead with the plan above?
+
+✻ Crunched for 29s · done 5:11 PM
+
+❯ /export                                                                       
+  ⎿  Conversation exported to C:\dev\almatyair\aifinal\2026-12-16-171221-first-i
+     nspect-planmd-claudemd-pyprojecttoml.txt
+
+※ recap: We're building the Open-Meteo client and daily Almaty dataset in src/airq/data/, and the plan is written but nothing is coded yet. Next, I need your approval to install the project's dependencies into .venv and proceed. (turn off recaps in /config)
+
+❯ Yes, install the project's declared dependencies into .venv with pip install  
+  -e ".[dev]" and proceed with the plan for src/airq/data/ and                  
+  tests/test_data.py.                                                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Dependencies are installed. Now the client:
+
+● Write(src\airq\data\openmeteo.py)
+  ⎿  Wrote 180 lines to src\airq\data\openmeteo.py
+      1 """Thin client for the free Open-Meteo APIs (no key needed).
+      2 
+      3 Why a separate module: every network call lives here, behind an i
+        njectable
+      4 `session`, so the dataset code and all tests can run offline with
+         canned JSON.
+      5 
+      6 All requests ask for `timezone=Asia/Almaty`, so the API returns l
+        ocal wall-clock
+      7 times and our "day" is the Almaty calendar day, not the UTC day.
+     … +174 lines (~7 KB) (ctrl+o to expand)
+
+● Next, the daily aggregation and public interface:
+
+● Write(src\airq\data\dataset.py)
+  ⎿  Wrote 184 lines to src\airq\data\dataset.py
+      1 """Hourly Open-Meteo data -> one row per Almaty calendar day.
+      2 
+      3 Why daily: the product forecasts daily mean PM2.5 (D+0..D+3) and
+        the agent talks
+      4 about days. Why explicit gaps: lag features shift by row, so a mi
+        ssing day must
+      5 be a NaN row, never a silently skipped one, or "yesterday" would
+        point at the
+      6 wrong date. We never fill gaps from neighbouring days: that could
+         carry the
+     … +178 lines (ctrl+o to expand)
+
+● Write(src\airq\data\__init__.py)
+  ⎿  Wrote 36 lines to src\airq\data\__init__.py
+       1 """Data layer: Open-Meteo client and the daily Almaty dataset.""
+         "
+       2 from airq.data.dataset import (
+       3     MIN_HOURS,
+       4     build_daily_dataset,
+       5     daily_weather_forecast,
+       6     hourly_to_daily,
+       7     load_daily,
+       8     recent_history,
+       9     save_daily,
+     … +27 lines (ctrl+o to expand)
+
+● Now the offline tests:
+
+● Write(tests\test_data.py)
+  ⎿  Wrote 387 lines to tests\test_data.py
+       1 """Offline tests for the Open-Meteo client and the daily dataset
+         .
+       2 
+       3 A fake session returns canned JSON; an autouse fixture makes any
+          real HTTP call fail.
+       4 """
+       5 from __future__ import annotations
+       6 
+       7 from typing import Any
+       8 
+     … +379 lines (ctrl+o to expand)
+  Ran 1 shell command (ctrl+o to expand)
+
+● The code is right and my expected value in the test was wrong: PM2.5 11.0 → 51
+  + 1.9·49/26.3 = 54.5 → AQI 55 (56 is the value for 12.0). I'll fix the test:
+
+● Update(tests\test_data.py)
+  ⎿  Added 1 line, removed 1 line
+      365 
+      366      assert [r["date"] for r in records] == ["2024-01-02", "202
+           4-01-03", "2024-01-04"]
+      367      assert records[0]["pm25_mean"] == 11.0
+      368 -    assert records[0]["aqi"] == 56 and records[0]["category"] 
+          -== "Moderate"                                                 
+      368 +    assert records[0]["aqi"] == 55 and records[0]["category"] 
+          +== "Moderate"  # 51 + 1.9*49/26.3                             
+      369      assert records[1]["pm25_mean"] is None and "aqi" not in re
+           cords[1]
+      370      assert isinstance(records[0]["pm25_hours"], int)
+      371      with pytest.raises(ValueError):
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● That was a real bug: iterrows() turned the integer hour count into a float.
+  I'm rewriting to_records to read column by column so each column keeps its
+  type. · summary
+
+● Update(src\airq\data\dataset.py)
+  ⎿  Added 9 lines, removed 6 lines
+      156 
+      157 
+      158  def to_records(daily: pd.DataFrame) -> list[dict[str, Any]]:
+      159 -    """Plain dicts for agent tools; adds AQI and category wher
+          -e PM2.5 is known."""                                          
+      159 +    """Plain dicts for agent tools; adds AQI and category wher
+          +e PM2.5 is known.                                             
+      160 +                                                              
+      161 +    Built column-wise because `iterrows` upcasts a mixed row t
+          +o float (24 -> 24.0).                                         
+      162 +    """                                                       
+      163 +    columns = {col: daily[col].tolist() for col in daily.colum
+          +ns}                                                           
+      164      records: list[dict[str, Any]] = []
+      161 -    for day, row in daily.iterrows():                         
+      165 +    for i, day in enumerate(daily.index):                     
+      166          record: dict[str, Any] = {"date": pd.Timestamp(day).da
+           te().isoformat()}
+      163 -        record.update({col: _clean(val) for col, val in row.it
+          -ems()})                                                       
+      164 -        pm25 = row.get("pm25_mean")                           
+      165 -        if pm25 is not None and not pd.isna(pm25):            
+      166 -            result = classify_pm25(float(pm25))               
+      167 +        record.update({col: _clean(values[i]) for col, values 
+          +in columns.items()})                                          
+      168 +        if record.get("pm25_mean") is not None:               
+      169 +            result = classify_pm25(float(columns["pm25_mean"][
+          +i]))                                                          
+      170              record["aqi"], record["category"] = result.aqi, re
+           sult.category
+      171          records.append(record)
+      172      return records
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I built the Open-Meteo client and the daily dataset in src/airq/data/, with
+  offline tests. python -m pytest -q gives 64 passed in 0.92s: 31 AQI tests plus
+  33 new data tests. Nothing has called the real API yet, so the parameter
+  names haven't been tried against Open-Meteo itself. I didn't commit.
+
+  Files
+
+  - Created src/airq/data/__init__.py: re-exports the public functions.
+  - Created src/airq/data/openmeteo.py: the HTTP client.
+  - Created src/airq/data/dataset.py: daily aggregation, the joined dataset, CSV
+    save/load, and views for agent tools.
+  - Created tests/test_data.py
+  - Environment (not in the repo): installed the declared dependencies into
+    .venv with pip install -e ".[dev]".
+
+  Command
+
+  python -m pytest -q
+  or, to run only the data tests: python -m pytest -q tests/test_data.py
+
+  Summary for agent-logs/
+
+  openmeteo.py:
+  - Three fetch functions: fetch_air_quality(start, end) gets hourly pm2_5.
+    fetch_weather_archive(start, end) and fetch_weather_forecast(days=4) get
+    temperature, humidity, precipitation, pressure, wind speed and direction,
+    and boundary layer height. The forecast covers D+0..D+3.
+  - Local time: every request sends timezone=Asia/Almaty, and the client rejects
+    a response that comes back in another timezone.
+  - Offline testing: each function takes an optional session, so tests pass in a
+    fake and never touch the network.
+  - Failures: a timeout, one retry on network errors or HTTP 5xx, and
+    OpenMeteoError for 4xx responses, invalid JSON, a missing variable or arrays
+    of different lengths.
+  - boundary_layer_height is optional: if it's missing from the response, the
+    column is filled with NaN. If the API rejects it with HTTP 400, the client
+    asks again without it.
+
+  dataset.py:
+  - hourly_to_daily groups by the local calendar day:
+    - PM2.5 → mean and max, plus pm25_hours (how many valid hours the day had)
+    - temperature → mean, min and max
+    - precipitation → sum
+    - humidity, pressure, wind speed and boundary layer height → mean
+    - wind → u/v components and a direction averaged as an angle, so 350° and
+      10° give 0°
+  - Coverage rule: if a variable has fewer than 18 valid hours on a day, it
+    becomes NaN for that day. The rule applies to each variable separately.
+  - Missing days are kept as explicit NaN rows, so later lag features line up
+    with the right dates. Gaps are never filled from neighbouring days, which
+    avoids leakage.
+  - build_daily_dataset(start, end) joins PM2.5 and weather and pads the table
+    to the full requested date range. daily_weather_forecast(days) is the
+    weather input for the forecast model.
+  - save_daily / load_daily write and read data/processed/daily.csv.
+  - For the agent tools:
+    - recent_history(daily, days, end) and weather_outlook(days) return plain
+      dicts.
+    - NaN becomes None and values are rounded to one decimal place.
+    - aqi and category come from airq.aqi.
+
+  Tests (33, offline): an autouse fixture makes any real HTTP call fail. They
+  cover:
+  - the request URL and parameters
+  - null values becoming NaN
+  - rejection of a wrong timezone or a malformed body
+  - the optional-variable fallback after a 400
+  - retry on 5xx and on network errors, and failure on 4xx and invalid JSON
+  - a bad date raising before any request is sent
+  - the forecast day limits
+  - daily means and maxima, and the split at local midnight
+  - the 18-hour rule at the edge (17 → NaN, 18 → value), per variable, and on a
+    partial first day
+  - the precipitation sum, and the temperature min and max
+  - the wind-direction average around 0° and the sign of the u/v components
+  - an explicit NaN row for a missing day
+  - a day with a repeated 23:00 hour (25 rows)
+  - dataset joining and padding, and the CSV round trip
+  - the history window and its AQI, and the D+0..D+3 outlook
+
+  Bug found and fixed: in to_records, pandas iterrows() turned the integer
+  pm25_hours into a float (24 → 24.0). It now reads the table column by column,
+  which keeps each column's type.
+
+  Still to check
+
+  - Domain facts I haven't verified:
+    - the Open-Meteo variable names
+    - whether the archive API offers boundary_layer_height
+    - how far back CAMS pm2_5 goes
+    - the date of Almaty's switch from UTC+6 to UTC+5 in 2024 and how the API
+      shows it (the test for a repeated hour assumes a duplicated 23:00)
+  - Units: wind speed is in the API's default unit, which I believe is km/h.
+  - Archive delay: I believe the archive API lags a few days behind today, so
+    the most recent days may need the forecast API with past_days. That's a
+    decision for the model step.
+  - DECISIONS.md doesn't exist yet. I didn't create it so as to stay within
+    scope. The daily columns and the 18-hour rule should be recorded there once
+    the model starts using them as features.
+  - Ownership: PLAN.md lists src/airq/data/ under Yerassyl, so they should
+    review this.
+
+✻ Crunched for 5m 41s · done 5:23 PM
+
+❯ Also confirmed: Almaty shifted from UTC+6 to UTC+5 effective March 1, 2024 at 
+  00:00.                                                                        
+
+● That matches what the code assumes. Clocks going back from 00:00 to 23:00 on
+  29 Feb 2024 means that day has a repeated 23:00 local hour, which is the case
+  test_repeated_local_hour_is_tolerated covers. I'll replace the "to be
+  verified" notes with the confirmed fact.
+
+● Update(src\airq\data\openmeteo.py)
+  ⎿  Added 3 lines, removed 1 line
+       6  All requests ask for `timezone=Asia/Almaty`, so the API returns
+           local wall-clock
+       7  times and our "day" is the Almaty calendar day, not the UTC day
+          . Times are kept
+       8  as naive local datetimes: Almaty has no DST, and the API alread
+          y resolved the
+       9 -offset (including the 2024 switch from UTC+6 to UTC+5, to be ve
+         -rified).                                                       
+       9 +offset. Confirmed: Almaty moved from UTC+6 to UTC+5 on 2024-03-
+         +01 00:00, so                                                   
+      10 +clocks went back to 23:00 and 2024-02-29 has a repeated 23:00 l
+         +ocal hour (25 h).                                              
+      11 +Grouping by local date tolerates that duplicate.               
+      12 
+      13  Variable names follow the Open-Meteo docs as we understand them
+          ; TO VERIFY:
+      14  https://open-meteo.com/en/docs/air-quality-api, /en/docs/histor
+          ical-weather-api,
+
+● Update(tests\test_data.py)
+  ⎿  Added 2 lines, removed 1 line
+      302 
+      303 
+      304  def test_repeated_local_hour_is_tolerated() -> None:
+      305 -    # Clock set back one hour (e.g. a UTC-offset change) repea
+          -ts 23:00: 25 rows in one day.                                 
+      305 +    # Almaty moved UTC+6 -> UTC+5 on 2024-03-01 00:00: clocks 
+          +went back to 23:00 on                                         
+      306 +    # 2024-02-29, so that local day has 25 hours. How Open-Met
+          +eo labels the repeat is unverified.                           
+      307      stamps = times("2024-02-29", 24) + ["2024-02-29T23:00"]
+      308      body = {"timezone": TIMEZONE, "hourly": {"time": stamps, "
+           pm2_5": [10.0] * 24 + [60.0]}}
+      309      daily = hourly_to_daily(parse_hourly(body, ["pm2_5"]))
+
+  Ran 1 shell command, wrote 1 memory (ctrl+o to expand)
+
+● I've recorded the confirmed date and no code had to change; python -m pytest 
+  -q still gives 64 passed in 0.95s. The switch means 29 Feb 2024 had a repeated
+  23:00 local hour (25 hours in total). The code already handles that, and the
+  existing test for a repeated hour checks it.
+
+  - src/airq/data/openmeteo.py: the module docstring now states the confirmed
+    change (UTC+6 → UTC+5 at 2024-03-01 00:00, so 2024-02-29 has 25 local hours)
+    instead of "to be verified".
+  - tests/test_data.py: the comment on test_repeated_local_hour_is_tolerated now
+    names the real date.
+  - Project memory: I saved this fact so future sessions treat it as verified.
+
+  Still unverified: how Open-Meteo labels the repeated hour in its time array.
+  It might send 23:00 twice, as the test assumes, or skip or shift it. Daily
+  grouping works either way, but the first real fetch covering 2024-02-29 should
+  confirm it.
+
+  For the agent-log: Confirmed Almaty UTC+6 → UTC+5 on 2024-03-01 00:00; updated
+  the docstring and the test comment; 64 tests pass.
+
+✻ Brewed for 17s · done 5:25 PM
