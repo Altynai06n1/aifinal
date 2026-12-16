@@ -778,3 +778,355 @@ def test_fallback_text_lookup() -> None:
     assert fallback_text("data_unavailable", None) == DATA_UNAVAILABLE_TEXT[prompts.DEFAULT_LANGUAGE]
     with pytest.raises(ValueError):
         fallback_text("weather_joke", "en")
+
+
+# ================================================================ agent loop
+# The loop runs against `ScriptedLLM`: a fake provider that replays a script.
+# A script step is a ChatResponse, an exception to raise, or a function of the
+# messages so far (used to answer with numbers read from the real tool results).
+
+from typing import Callable  # noqa: E402
+
+from airq.agent import loop as agent_loop  # noqa: E402
+from airq.agent.loop import (  # noqa: E402
+    ANSWERED,
+    EMPTY_QUESTION,
+    EMPTY_REPLY,
+    MAX_STEPS,
+    PROVIDER_ERROR,
+    TOO_MANY_TOOL_CALLS,
+    UNGROUNDED,
+    AgentConfig,
+    AgentResult,
+    grounding_sources,
+    run_agent,
+    ungrounded_numbers,
+)
+
+ScriptStep = ChatResponse | Exception | Callable[[list[dict[str, Any]]], ChatResponse]
+
+
+class ScriptedLLM:
+    """Satisfies `ChatProvider`; records a copy of what each call saw."""
+
+    def __init__(self, *script: ScriptStep) -> None:
+        self.script = list(script)
+        self.calls: list[list[dict[str, Any]]] = []
+        self.tools_seen: list[Any] = []
+
+    def chat(self, messages: Any, tools: Any = None) -> ChatResponse:
+        self.calls.append([dict(m) for m in messages])
+        self.tools_seen.append(tools)
+        if not self.script:
+            raise AssertionError("ScriptedLLM ran out of replies")
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step(list(messages)) if callable(step) else step
+
+
+def say(text: str | None) -> ChatResponse:
+    return ChatResponse(content=text, finish_reason="stop")
+
+
+def calls(*specs: tuple[str, Any]) -> ChatResponse:
+    """Tool-call reply; args may be a dict or a raw (possibly broken) JSON string."""
+    tool_calls = tuple(
+        ToolCall(f"call_{i}", name, args if isinstance(args, str) else json.dumps(args)) for i, (name, args) in enumerate(specs)
+    )
+    return ChatResponse(content=None, tool_calls=tool_calls, finish_reason="tool_calls")
+
+
+def tool_payloads(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
+
+
+def last_payload(messages: list[dict[str, Any]], tool: str) -> dict[str, Any]:
+    return [p for p in tool_payloads(messages) if p["tool"] == tool][-1]
+
+
+def ask(llm: ScriptedLLM, question: str = "Can I run tomorrow?", ctx: ToolContext | None = None, **kwargs: Any) -> AgentResult:
+    result = run_agent(question, llm, ctx or make_ctx(), **kwargs)
+    json.dumps(result.to_dict(include_messages=True), allow_nan=False)  # the trace is always strict JSON
+    return result
+
+
+def tomorrow_answer(template: str) -> Callable[[list[dict[str, Any]]], ChatResponse]:
+    """Fills the template with tomorrow's numbers as the tools returned them, like a well-behaved model."""
+
+    def answer(messages: list[dict[str, Any]]) -> ChatResponse:
+        day = next(d for d in last_payload(messages, FORECAST_TOOL)["forecast"] if d["lead"] == "D+1")
+        guidance = last_payload(messages, GUIDANCE_TOOL)
+        return say(
+            template.format(
+                date=day["date"],
+                pm=day["pm25"],
+                pm_comma=str(day["pm25"]).replace(".", ","),
+                aqi=day["aqi"],
+                low=day["interval_10_90"]["low"]["pm25"],
+                high=day["interval_10_90"]["high"]["pm25"],
+                verdict=guidance["verdict"],
+            )
+        )
+
+    return answer
+
+
+def forecast_then_guidance() -> list[ScriptStep]:
+    """Two tool rounds; the guidance call uses the category the forecast returned, as the prompt asks."""
+
+    def guidance_call(messages: list[dict[str, Any]]) -> ChatResponse:
+        day = next(d for d in last_payload(messages, FORECAST_TOOL)["forecast"] if d["lead"] == "D+1")
+        return calls((GUIDANCE_TOOL, {"category": day["category"], "sensitive": False}))
+
+    return [calls((FORECAST_TOOL, {"days": 2})), guidance_call]
+
+
+# ---------------------------------------------------------------- multi-turn tool use
+
+
+def test_multi_turn_tool_calls_then_grounded_answer() -> None:
+    llm = ScriptedLLM(
+        *forecast_then_guidance(),
+        tomorrow_answer("Tomorrow ({date}, D+1): PM2.5 {pm} µg/m³, AQI {aqi}, likely {low}-{high} µg/m³. Verdict: {verdict}."),
+    )
+    result = ask(llm)
+    assert result.status == ANSWERED and not result.abstained
+    assert result.tools_used == [FORECAST_TOOL, GUIDANCE_TOOL]
+    assert [r.step for r in result.tool_calls] == [1, 2]
+    assert all(r.ok and r.error_code is None for r in result.tool_calls)
+    assert result.llm_calls == 3 and result.repairs == 0 and result.ungrounded == []
+    assert "8.0 µg/m³" in result.answer  # FakeForecaster's tomorrow median, via the tool
+    # every LLM call gets the system prompt, the tool schemas and all earlier tool results
+    assert all(c[0]["role"] == "system" for c in llm.calls)
+    assert all(t == TOOL_SCHEMAS for t in llm.tools_seen)
+    assert [m["role"] for m in llm.calls[2]] == ["system", "user", "assistant", "tool", "assistant", "tool"]
+
+
+def test_tool_messages_answer_every_call_id_in_order() -> None:
+    llm = ScriptedLLM(calls((FORECAST_TOOL, {}), (WEATHER_TOOL, {"days": 2}), (HISTORY_TOOL, {"days": 3})), say("Done."))
+    result = ask(llm)
+    assistant, *tool_messages = llm.calls[1][2:]
+    asked = [c["id"] for c in assistant["tool_calls"]]
+    assert [m["tool_call_id"] for m in tool_messages] == asked == [r.call_id for r in result.tool_calls]
+    assert [json.loads(m["content"]) for m in tool_messages] == [r.result for r in result.tool_calls]
+
+
+def test_history_is_kept_before_the_new_question() -> None:
+    history = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello! Ask me about the air."}]
+    llm = ScriptedLLM(say("Sure."))
+    ask(llm, "And tomorrow?", history=history)
+    assert llm.calls[0][1:] == [*history, {"role": "user", "content": "And tomorrow?"}]
+
+
+# ---------------------------------------------------------------- limits
+
+
+def test_max_steps_stops_a_model_that_never_answers() -> None:
+    llm = ScriptedLLM(*[calls((HISTORY_TOOL, {"days": 1}))] * 10)
+    result = ask(llm, config=AgentConfig(max_steps=3))
+    assert result.status == MAX_STEPS and result.abstained
+    assert result.llm_calls == 3 and len(result.tool_calls) == 3 and len(llm.script) == 7
+    assert result.answer == fallback_text("data_unavailable", "en")
+    assert "3" in (result.error or "")
+
+
+def test_too_many_tool_calls_in_one_step_are_refused_but_answered() -> None:
+    llm = ScriptedLLM(calls(*[(HISTORY_TOOL, {"days": d}) for d in (1, 2, 3, 4)]), say("Done."))
+    result = ask(llm, config=AgentConfig(max_tool_calls_per_step=2))
+    assert [r.ok for r in result.tool_calls] == [True, True, False, False]
+    assert [r.error_code for r in result.tool_calls[2:]] == [TOO_MANY_TOOL_CALLS] * 2
+    assert sum(m["role"] == "tool" for m in llm.calls[1]) == 4  # the API needs a reply per call id
+
+
+@pytest.mark.parametrize("bad", [{"max_steps": 0}, {"max_tool_calls_per_step": 0}, {"grounding_retries": -1}])
+def test_config_rejects_bad_limits(bad: dict[str, int]) -> None:
+    with pytest.raises(ValueError):
+        AgentConfig(**bad)
+
+
+# ---------------------------------------------------------------- failures
+
+
+def test_tool_failure_reaches_the_model_and_it_abstains() -> None:
+    llm = ScriptedLLM(calls((FORECAST_TOOL, {})), say("Sorry, the forecast is unavailable right now."))
+    result = ask(llm, ctx=make_ctx(forecaster=None))
+    record = result.tool_calls[0]
+    assert (record.ok, record.error_code) == (False, MODEL_UNAVAILABLE)
+    seen = tool_payloads(llm.calls[1])[0]
+    assert seen["ok"] is False and "Do not estimate" in seen["error"]["instruction"]
+    assert result.status == ANSWERED and result.ungrounded == []
+
+
+def test_broken_tool_and_bad_calls_do_not_crash_the_loop() -> None:
+    llm = ScriptedLLM(
+        calls((FORECAST_TOOL, {}), ("get_stock_price", {}), (HISTORY_TOOL, "{not json"), (WEATHER_TOOL, {"days": 99})),
+        say("Only partial data is available."),
+    )
+    result = ask(llm, ctx=make_ctx(forecaster=BrokenForecaster()))
+    assert [r.error_code for r in result.tool_calls] == [INTERNAL_ERROR, UNKNOWN_TOOL, INVALID_ARGUMENTS, INVALID_ARGUMENTS]
+    assert result.status == ANSWERED
+
+
+@pytest.mark.parametrize("error", [ProviderError("LLM request failed: timeout"), RuntimeError("socket closed")])
+@pytest.mark.parametrize("fail_at", [0, 1])
+def test_provider_failure_becomes_safe_fallback(error: Exception, fail_at: int) -> None:
+    script: list[ScriptStep] = [calls((FORECAST_TOOL, {}))][:fail_at] + [error]
+    result = ask(ScriptedLLM(*script), "Можно ли завтра бегать?")
+    assert result.status == PROVIDER_ERROR and result.abstained
+    assert result.answer == fallback_text("data_unavailable", "ru")
+    assert str(error) in (result.error or "") and result.llm_calls == fail_at
+
+
+@pytest.mark.parametrize("content", [None, "", "   "])
+def test_empty_reply_becomes_fallback(content: str | None) -> None:
+    result = ask(ScriptedLLM(say(content)))
+    assert result.status == EMPTY_REPLY and result.answer == fallback_text("data_unavailable", "en")
+
+
+def test_empty_question_never_calls_the_model() -> None:
+    llm = ScriptedLLM()
+    result = ask(llm, "   ")
+    assert result.status == EMPTY_QUESTION and llm.calls == []
+    assert result.answer == fallback_text("out_of_scope", "en")
+
+
+def test_unsupported_language_is_a_caller_error() -> None:
+    with pytest.raises(ValueError):
+        run_agent("Hi", ScriptedLLM(), make_ctx(), language="de")
+
+
+# ---------------------------------------------------------------- numeric grounding
+
+
+def test_invented_number_triggers_one_repair_then_passes() -> None:
+    llm = ScriptedLLM(
+        calls((FORECAST_TOOL, {})),
+        say("Tomorrow PM2.5 will be about 37 µg/m³."),  # 37 is in no tool result
+        say("Sorry, I cannot give a number for tomorrow."),
+    )
+    result = ask(llm, ctx=make_ctx(forecaster=None))
+    assert result.status == ANSWERED and result.repairs == 1 and result.ungrounded == []
+    repair = llm.calls[2][-1]
+    assert repair["role"] == "user" and "37" in repair["content"]
+    assert llm.calls[2][-2] == {"role": "assistant", "content": "Tomorrow PM2.5 will be about 37 µg/m³."}
+
+
+def test_persistent_invented_numbers_end_in_abstention() -> None:
+    llm = ScriptedLLM(say("AQI tomorrow is 151."), say("Fine, AQI tomorrow is 152 on 2031-02-30."))
+    result = ask(llm, "Ертең ауа қандай болады?")
+    assert result.status == UNGROUNDED and result.abstained
+    assert result.ungrounded == ["2031-02-30", "152"]
+    assert result.answer == fallback_text("data_unavailable", "kk")
+    assert not re.search(r"\d", result.answer.replace("PM2.5", ""))
+
+
+def test_rounded_or_changed_numbers_are_not_grounded() -> None:
+    """The prompt forbids rounding differently, and the check enforces it: 8.0 is grounded, 8.4 is not."""
+    sources = [json.dumps({"pm25": 8.0, "aqi": 33, "date": "2024-01-11", "temp": -7.25})]
+    assert ungrounded_numbers("PM2.5 8 µg/m³ (8.0), AQI 33 on 2024-01-11, −7.25 °C, 11 января", sources) == []
+    assert ungrounded_numbers("8,0 мкг/м³", sources) == []  # decimal comma
+    assert ungrounded_numbers("8.4 µg/m³, AQI 34, on 2024-01-12", sources) == ["2024-01-12", "8.4", "34"]
+
+
+def test_names_and_structural_numbers_are_not_flagged() -> None:
+    text = "PM2.5 and PM 2.5 forecasts cover D+0 to D+3 with a 10-90% range; see get_pm25_forecast."
+    assert ungrounded_numbers(text, []) == []
+    assert ungrounded_numbers("D+5", []) == ["5"]
+
+
+def test_only_tool_messages_are_grounding_sources() -> None:
+    """A number the user typed is not evidence: it could be a false premise."""
+    messages = [
+        {"role": "system", "content": "rules 42"},
+        {"role": "user", "content": "Is PM2.5 300 tomorrow?"},
+        {"role": "tool", "tool_call_id": "a", "content": '{"pm25": 8.0}'},
+    ]
+    assert grounding_sources(messages) == ['{"pm25": 8.0}']
+    assert ungrounded_numbers("Yes, 300.", grounding_sources(messages)) == ["300"]
+
+
+def test_grounding_can_be_switched_off_but_is_still_reported() -> None:
+    llm = ScriptedLLM(say("About 37."))
+    result = ask(llm, config=AgentConfig(enforce_grounding=False))
+    assert result.status == ANSWERED and result.ungrounded == ["37"] and result.repairs == 0
+
+
+def test_answer_with_a_failed_tool_cannot_reuse_numbers_from_it() -> None:
+    """With the forecast down, only the history tool's numbers may appear."""
+
+    def answer(messages: list[dict[str, Any]]) -> ChatResponse:
+        last = last_payload(messages, HISTORY_TOOL)["days"][-1]
+        return say(f"No forecast; yesterday ({last['date']}) PM2.5 was {last['pm25_mean']} µg/m³, tomorrow maybe 25.")
+
+    llm = ScriptedLLM(calls((FORECAST_TOOL, {}), (HISTORY_TOOL, {"days": 1})), answer, say("No forecast is available."))
+    result = ask(llm, ctx=make_ctx(forecaster=None))
+    assert result.repairs == 1 and "25" in llm.calls[2][-1]["content"]
+    assert result.status == ANSWERED and result.answer == "No forecast is available."
+
+
+# ---------------------------------------------------------------- languages
+
+
+QUESTIONS = {
+    "en": ("Can I go for a run tomorrow?", "Tomorrow ({date}): PM2.5 {pm} µg/m³, AQI {aqi}, range {low}-{high}. {verdict}"),
+    "ru": ("Можно ли завтра бегать на улице?", "Завтра ({date}): PM2.5 {pm_comma} мкг/м³, AQI {aqi}, диапазон {low}–{high}. {verdict}"),
+    "kk": ("Ертең далада жүгіруге бола ма?", "Ертең ({date}): PM2.5 {pm} мкг/м³, AQI {aqi}, аралығы {low}–{high}. {verdict}"),
+}
+
+
+@pytest.mark.parametrize("code", SUPPORTED_LANGUAGES)
+def test_grounded_answer_in_each_language(code: str) -> None:
+    question, template = QUESTIONS[code]
+    llm = ScriptedLLM(*forecast_then_guidance(), tomorrow_answer(template))
+    result = ask(llm, question)
+    assert result.status == ANSWERED and result.language == code
+    assert detect_language(result.answer) == code
+    assert llm.calls[0][0] == system_message(None)  # not pinned: the prompt mirrors the user
+    assert llm.calls[0][-1] == {"role": "user", "content": question}
+
+
+@pytest.mark.parametrize("code", SUPPORTED_LANGUAGES)
+def test_fallback_uses_the_questions_language(code: str) -> None:
+    result = ask(ScriptedLLM(RuntimeError("down")), QUESTIONS[code][0])
+    assert result.language == code and result.answer == fallback_text("data_unavailable", code)
+
+
+def test_pinned_language_overrides_detection() -> None:
+    llm = ScriptedLLM(RuntimeError("down"))
+    result = ask(llm, "Can I run tomorrow?", language="kk-KZ")
+    assert result.language == "kk" and result.answer == fallback_text("data_unavailable", "kk")
+    assert llm.calls[0][0] == system_message("kk")
+
+
+# ---------------------------------------------------------------- trace
+
+
+def test_trace_is_json_and_omits_transcript_by_default() -> None:
+    result = ask(ScriptedLLM(calls((FORECAST_TOOL, {"days": 1})), say("Done.")))
+    trace = result.to_dict()
+    assert "messages" not in trace and "messages" in result.to_dict(include_messages=True)
+    assert trace["status"] == ANSWERED and trace["abstained"] is False
+    call = trace["tool_calls"][0]
+    assert {"step", "call_id", "name", "arguments", "ok", "error_code", "duration_ms", "result"} <= set(call)
+    assert call["arguments"] == '{"days": 1}' and call["result"]["ok"] is True
+
+
+def test_usage_is_summed_over_llm_calls() -> None:
+    usage = {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
+    replies = [ChatResponse(content=None, tool_calls=(ToolCall("a", HISTORY_TOOL, "{}"),), usage=usage), ChatResponse("Ok.", usage=usage)]
+    result = ask(ScriptedLLM(*replies))
+    assert result.usage == {"prompt_tokens": 20, "completion_tokens": 4, "total_tokens": 24}
+
+
+def test_loop_logs_tool_calls_without_secrets(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger=agent_loop.__name__)
+    ask(ScriptedLLM(calls((FORECAST_TOOL, {})), say("Done.")))
+    assert any(FORECAST_TOOL in r.getMessage() for r in caplog.records)
+    assert all(FAKE_KEY not in r.getMessage() for r in caplog.records)
+
+
+def test_package_exports_the_loop() -> None:
+    import airq.agent as agent
+
+    assert agent.run_agent is run_agent and agent.AgentConfig is AgentConfig

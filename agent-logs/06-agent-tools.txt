@@ -1,8 +1,8 @@
  ▐▛███▛█   Claude Code v2.1.348
 ▝▜██████▀  Opus 5.5 · Claude Pro
  ▝▝   ▝▝   C:\dev\almatyair\aifinal
-
-
+  
+ 
 ❯ Continuing the "Almaty Air" project.                                          
   Inspect PLAN.md, CLAUDE.md, pyproject.toml, src/airq/config.py,               
   src/airq/aqi.py, src/airq/data/, and src/airq/model/.                         
@@ -14,8 +14,8 @@
   category); historical PM2.5 & AQI lookup; Almaty weather outlook/conditions;  
   health/activity guidance & AQI threshold lookup (clearly non-medical general  
   guidance); Return structured error payloads when data/model/inputs are        
-  unavailable so the agent never guesses.                                       
-  Second, add unit tests for the 4 tools in tests/test_agent.py.                
+  unavailable so the agent never guesses.                                        
+  Second, add unit tests for the 4 tools in tests/test_agent.py.                 
                                                                                 
   Do NOT implement provider.py, prompts.py, loop.py, CLI, Streamlit, or eval    
   yet.                                                                          
