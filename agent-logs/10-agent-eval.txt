@@ -1,0 +1,311 @@
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ Сontinuing "Almaty Air" project. First, inspect CLAUDE.md, PLAN.md,           
+  src/airq/config.py, src/airq/agent/, eval/fixture_world.json,                 
+  eval/agent_questions.jsonl, and existing files in tests/.                     
+  Do NOT modify DECISIONS.md or existing evaluation/agent modules unless        
+  strictly required for compatibility.                                          
+  Create src/airq/evaluation/agent_eval.py - evaluation runner comparing the    
+  tool-using agent against the no-tools baseline on the question set and        
+  fixture world, computing verdict accuracy (overall and by language en/ru/kk), 
+  tool recall, numeric grounding (checking numbers against tool results and     
+  prompt without falsely flagging dates/units/small numbers), key number        
+  recall, language match, error counts, mean steps, and exporting               
+  JSONL/JSON/Markdown summaries to results/.                                    
+  Then create eval/rubric.md - manual evaluation rubric (clarity, usefulness,   
+  uncertainty, language quality, safety tone) with a scoring table and          
+  inter-rater agreement note.                                                   
+  Then сreate tests/test_agent_eval.py - fast offline tests (using              
+  fake/scripted LLM and fixture data, no network) verifying question loading,   
+  policy/ground-truth consistency, number extraction/grounding checks, scoring, 
+  end-to-end runner output, and LLM error handling.                             
+  Do NOT run git commit; I will commit myself.                                  
+  At the end, list created files, explain each function in simple words.        
+
+  Read 2 files, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● I've read the agent code, the fixture world and the 24 questions. Next I'll
+  check the existing tests and how the fixture world maps onto ToolContext.
+
+  Searched for 1 pattern, ran 3 shell commands (ctrl+o to expand)
+
+● I'm writing the runner next, with a verdict read from the answer text by
+  keyword and a no-tools baseline that uses the same model and prompt, without
+  touching existing modules. · summary
+
+● Write(src\airq\evaluation\agent_eval.py)
+  ⎿  Wrote 778 lines to src\airq\evaluation\agent_eval.py
+       1 """Agent evaluation: the tool-using agent vs the same LLM withou
+         t tools, on a fixed question set.
+       2 
+       3 Why this module exists: PLAN.md promises that the agent answers
+         better than the bare
+       4 LLM *because* it uses tools, and that it never invents numbers.
+         Both claims need the
+       5 same questions, the same offline world and the same scoring for
+         both systems, so a
+       6 difference in the scores can only come from the tools.
+     … +772 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The ground-truth check passes for all 24 questions. Now the tests.
+
+● Write(tests\test_agent_eval.py)
+  ⎿  Wrote 364 lines to tests\test_agent_eval.py
+       1 """Offline tests for the agent evaluation runner: fixture world,
+          scripted LLM, no network."""
+       2 from __future__ import annotations
+       3 
+       4 import json
+       5 from pathlib import Path
+       6 from typing import Any, Callable
+       7 
+       8 import pytest
+       9 
+     … +355 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● JSON written without a space after the comma ([62.4,138.2]) dropped its second
+  value, and my fake LLM returned empty replies for the two no-tool-call
+  questions. I'm fixing both, with the runner made independent of the spacing. 
+  · summary
+
+● Update(src\airq\evaluation\agent_eval.py)
+  ⎿  Added 2 lines, removed 1 line
+      208  _DMY_DATE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b
+           ")
+      209  _CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
+      210  # A digit glued to a letter, underscore or dot is part of a na
+           me (PM2.5, pm25, м3, interval_10_90).
+      211 -_NUM_DOT = re.compile(r"(?<![\w.,])\d+(?:\.\d+)?")            
+      211 +# In JSON a comma only separates values, so "[62.4,138.2]" hol
+          +ds two numbers.                                               
+      212 +_NUM_DOT = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")             
+      213  _NUM_DOT_OR_COMMA = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?")
+      214 
+      215 
+
+● Update(tests\test_agent_eval.py)
+  ⎿  Added 3 lines, removed 1 line
+      70          question = self.by_text[next(m["content"] for m in mess
+          ages if m["role"] == "user")]
+      71          if not tools:
+      72              return ChatResponse(content="It will be about 57.3 
+          µg/m³. Avoid it.")
+      73 +        names = dict.fromkeys([*question.expected_tools, *quest
+         +ion.expected_tool_args])                                       
+      74 +        if not names:                                          
+      75 +            return ChatResponse(content="I can only forecast up
+         + to D+3.")                                                     
+      76          if not any(m["role"] == "tool" for m in messages):
+      74 -            names = dict.fromkeys([*question.expected_tools, *q
+         -uestion.expected_tool_args])                                   
+      77              calls = tuple(
+      78                  ToolCall(f"c{i}", name, json.dumps(question.exp
+          ected_tool_args.get(name, {}))) for i, name in enumerate(names)
+      79              )
+
+● Update(tests\test_agent_eval.py)
+  ⎿  Added 4 lines, removed 2 lines
+      300      assert agent["verdict_accuracy"]["value"] == 1.0 and agent
+           ["verdict_accuracy"]["n"] == 7
+      301      assert agent["grounded_answer_rate"]["value"] == 1.0
+      302      assert baseline["grounded_answer_rate"]["value"] == 0.0
+      303 -    assert agent["errors"]["provider_errors"] == 0            
+      304 -    assert agent["mean_llm_calls"]["value"] == 2.0 and baselin
+          -e["mean_llm_calls"]["value"] == 1.0                           
+      303 +    assert agent["errors"] == {"not_answered": 0, "provider_er
+          +rors": 0, "runner_errors": 0, "tool_errors": 0}               
+      304 +    # 22 questions: one tool round then the answer; q22/q24 ex
+          +pect no tool and answer at once.                              
+      305 +    assert agent["mean_llm_calls"] == {"value": round((22 * 2 
+          ++ 2) / 24, 4), "n": 24}                                       
+      306 +    assert baseline["mean_llm_calls"]["value"] == 1.0         
+      307      assert summary["meta"]["n_questions"] == 24
+      308 
+      309      lines = (tmp_path / "agent_eval_answers.jsonl").read_text(
+           encoding="utf-8").splitlines()
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The one remaining tool error is correct behaviour: q23 asks for a date before
+  the history starts, so the tool returns out_of_range. I'll make the test
+  expect it.
+
+● Update(tests\test_agent_eval.py)
+  ⎿  Added 2 lines, removed 1 line
+      300      assert agent["verdict_accuracy"]["value"] == 1.0 and agent
+           ["verdict_accuracy"]["n"] == 7
+      301      assert agent["grounded_answer_rate"]["value"] == 1.0
+      302      assert baseline["grounded_answer_rate"]["value"] == 0.0
+      303 -    assert agent["errors"] == {"not_answered": 0, "provider_er
+          -rors": 0, "runner_errors": 0, "tool_errors": 0}               
+      303 +    # The one tool error is q23's expected out_of_range (date 
+          +before the history starts).                                   
+      304 +    assert agent["errors"] == {"not_answered": 0, "provider_er
+          +rors": 0, "runner_errors": 0, "tool_errors": 1}               
+      305      # 22 questions: one tool round then the answer; q22/q24 ex
+           pect no tool and answer at once.
+      306      assert agent["mean_llm_calls"] == {"value": round((22 * 2
+           + 2) / 24, 4), "n": 24}
+      307      assert baseline["mean_llm_calls"]["value"] == 1.0
+
+● Update(tests\test_agent_eval.py)
+  ⎿  Added 2 lines
+      311      assert len(lines) == 48
+      312      first = json.loads(lines[0])
+      313      assert first["id"] == "q01" and first["system"] == AGENT a
+           nd first["verdict"] == "avoid"
+      314 +    q23 = next(json.loads(line) for line in lines if '"q23"' i
+          +n line and f'"{AGENT}"' in line)                              
+      315 +    assert q23["tool_errors"] == [f"{HISTORY_TOOL}:out_of_rang
+          +e"]                                                           
+      316      markdown = (tmp_path / "agent_eval_summary.md").read_text(
+           encoding="utf-8")
+      317      assert "| Verdict accuracy (from answer text) |" in markdo
+           wn and "| q24 |" in markdown
+      318 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 297 tests pass. Now the manual rubric.
+
+● Write(eval\rubric.md)
+  ⎿  Wrote 65 lines to eval\rubric.md
+       1 # Manual evaluation rubric: agent answers
+       2 
+       3 The automatic runner (`python -m airq.evaluation.agent_eval`) sc
+         ores what code can check:
+       4 the verdict, which tools were called, whether the numbers are gr
+         ounded, the key numbers and
+       5 the answer language. It cannot judge whether an answer is clear,
+          useful, honest about
+       6 uncertainty, well written, or calm in tone. This rubric covers t
+         hose five things.
+     … +59 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've created the evaluation runner, the manual rubric and the tests. The full
+  suite passes:
+
+  297 passed in 23.32s
+
+  I have not run the evaluation with a real LLM, so there are no results numbers
+  yet. To produce them, run python -m airq.evaluation.agent_eval with your .env
+  set; it writes three files to results/. To check the question set against the
+  fixture world without calling any LLM, add --check. It currently reports 24 
+  questions checked, 0 problem(s). No existing files were changed and nothing
+  was committed.
+
+  Created files
+
+  - src/airq/evaluation/agent_eval.py: the runner
+  - eval/rubric.md: the manual rubric
+  - tests/test_agent_eval.py: 45 offline tests
+
+  Functions in agent_eval.py, in simple words
+
+  Loading the questions
+  - load_questions: reads the question file line by line. It stops with a clear
+    error on broken JSON, missing fields, an unknown language, tool or verdict,
+    or a duplicate id.
+  - question_from_dict / _check_question_fields: turn one line into a Question
+    object, after checking that its fields make sense together.
+
+  The fixture world
+  - load_world: reads fixture_world.json.
+  - FixtureForecaster.predict: a stand-in for the ML model. It returns the
+    fixture's fixed p10/p50/p90 values in the same format as the real model.
+  - _daily_frame: turns a list of daily rows into the same kind of table the
+    real dataset uses.
+  - build_context: connects the real tools to the fixture data, so the agent
+    works offline with a fixed "today" (2026-01-15).
+
+  Checking the answer key
+  - question_problems / ground_truth_problems: run each question's expected
+    tools on the fixture world. They check that the expected verdict, AQI
+    category, error code and key numbers match what the tools really return, and
+    that the question is detected as the right language. This catches a wrong
+    answer key before any LLM calls are spent.
+  - _tool_outputs: runs the expected tools with their expected arguments.
+  - _record_categories: collects the AQI category for each date in the tool
+    results.
+
+  Numbers and grounding
+  - extract_numbers: finds the dates and numbers in a text. It reads "40,5" as
+    40.5, turns 15.01.2026 into 2026-01-15, and skips clock times and numbers
+    that are part of a name (PM2.5, м3).
+  - known_numbers: collects every number and date the answer is allowed to
+    quote, from the tool results and from the user's own question. The day,
+    month and year of each known date also count.
+  - ungrounded_numbers: lists numbers in the answer that have no source. It does
+    not flag the prompt's own numbers (D+0..D+3, 10/90 %), small counts up to
+    10 ("3 days") or clock times.
+  - key_number_hits: says which of the question's key numbers the answer quotes,
+    ignoring the minus sign.
+
+  Verdict
+  - extract_verdict: reads ok / caution / reduce / avoid from the answer text,
+    using English, Russian and Kazakh keywords. It takes the first sentence that
+    contains a keyword; if that sentence has several, the strictest wins
+    ("Можно, но с осторожностью" counts as caution).
+  - tool_verdict: the verdict the guidance tool returned. It is reported
+    separately, as a diagnostic.
+
+  Running the two systems
+  - run_no_tools_baseline: the baseline. It sends one call to the same LLM with
+    the same system prompt and no tools.
+  - run_system: runs the agent or the baseline on one question. It never
+    crashes; an unexpected bug is recorded as runner_error.
+  - _set_abstained: when there is no usable answer, puts in the same fixed,
+    number-free reply the agent loop uses.
+  - evaluate: runs every question through both systems and scores each answer.
+
+  Scoring and summary
+  - score_answer: scores one answer: verdict, tool recall, grounding, key
+    numbers, language match, steps, tool errors and time. An abstention counts
+    as no verdict.
+  - tool_recall: the share of expected tools that were called.
+  - summarize_system / summarize: the totals for each system. That covers:
+    - verdict accuracy, overall and for each of en, ru and kk
+    - tool recall, grounding and key-number recall
+    - language match, error counts, and the mean number of LLM and tool calls
+
+    Each rate is shown with its denominator n.
+  - _ratio, _mean, _count: small helpers for those rates, means and counts.
+
+  Output and command line
+  - export_results: writes the per-answer JSONL, the summary JSON and a Markdown
+    report to results/.
+  - render_markdown: builds the Markdown report: overall table, accuracy by
+    language, status counts and a table for each question.
+  - main: the command line.
+    a. It checks the answer key first and stops if anything is wrong.
+    b. It loads .env and runs the evaluation.
+    c. It records the model name but never the key or the endpoint.
+
+  Things to know
+
+  - Verdicts are read from keywords, which is a rough method. Russian and
+    especially Kazakh keywords are marked TO VERIFY with a native speaker. For
+    example, "болады" also means "will be", so I only count it after verbs such
+    as "жүгіруге болады". The rubric's manual ratings cover what keywords miss.
+  - The baseline is likely to refuse often. It uses the agent's system prompt,
+    which says "call a tool" and "say you don't know". That keeps the comparison
+    fair, but expect low verdict accuracy for the baseline.
+  - Grounding is scored only on real answers. A fixed fallback reply would count
+    as grounded automatically, so it is left out.
+  - cli.py does not exist yet (pyproject.toml points to airq.cli:main). When you
+    write it, main() here can be called from an eval-agent subcommand.
+  - For DECISIONS.md (yours to write):
+    - the verdict is read from the answer text
+    - the baseline uses the same system prompt
+    - small whole numbers up to 10 are not checked for grounding
+
+✻ Crunched for 7m 58s · done 4:31 AM
