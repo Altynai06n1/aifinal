@@ -1,0 +1,310 @@
+{
+  "schema_version": 1,
+  "description": "Fixed offline world for the agent evaluation. Synthetic values shaped like the Open-Meteo/CAMS daily dataset; not real Almaty measurements.",
+  "location": {
+    "city": "Almaty",
+    "timezone": "Asia/Almaty"
+  },
+  "today": "2026-01-15",
+  "today_weekday": "Thursday",
+  "forecast_origin": "2026-01-14",
+  "model_trained_until": "2025-12-31",
+  "units": {
+    "pm25": "µg/m³ (daily mean)",
+    "temp": "°C",
+    "rh_mean": "%",
+    "precip_sum": "mm",
+    "pressure_mean": "hPa",
+    "wind_speed_mean": "km/h",
+    "wind_dir_mean": "degrees (from)",
+    "blh_mean": "m"
+  },
+  "notes": [
+    "forecast: p10/p50/p90 map to q10/pm25/q90 of the forecaster output; horizon 1 = D+0 (origin is yesterday).",
+    "history: 2025-12-22..2026-01-14; 2026-01-05 has pm25_mean null (11 valid hours < MIN_HOURS 18).",
+    "weather: D+0..D+3 daily aggregates, columns as in airq.agent.tools.WEATHER_UNITS.",
+    "AQI, categories and verdicts are not stored here: the tools derive them via airq.aqi."
+  ],
+  "forecast": [
+    {
+      "date": "2026-01-15",
+      "lead": "D+0",
+      "horizon": 1,
+      "p10": 41.0,
+      "p50": 62.4,
+      "p90": 88.3
+    },
+    {
+      "date": "2026-01-16",
+      "lead": "D+1",
+      "horizon": 2,
+      "p10": 96.4,
+      "p50": 138.2,
+      "p90": 181.0
+    },
+    {
+      "date": "2026-01-17",
+      "lead": "D+2",
+      "horizon": 3,
+      "p10": 17.9,
+      "p50": 28.6,
+      "p90": 44.1
+    },
+    {
+      "date": "2026-01-18",
+      "lead": "D+3",
+      "horizon": 4,
+      "p10": 4.2,
+      "p50": 7.8,
+      "p90": 12.5
+    }
+  ],
+  "history": [
+    {
+      "date": "2025-12-22",
+      "pm25_mean": 48.3,
+      "pm25_max": 79.5,
+      "pm25_hours": 24,
+      "temp_mean": -6.1,
+      "wind_speed_mean": 4.2
+    },
+    {
+      "date": "2025-12-23",
+      "pm25_mean": 55.1,
+      "pm25_max": 92.4,
+      "pm25_hours": 24,
+      "temp_mean": -7.4,
+      "wind_speed_mean": 3.6
+    },
+    {
+      "date": "2025-12-24",
+      "pm25_mean": 71.6,
+      "pm25_max": 118.0,
+      "pm25_hours": 24,
+      "temp_mean": -9.0,
+      "wind_speed_mean": 2.9
+    },
+    {
+      "date": "2025-12-25",
+      "pm25_mean": 83.9,
+      "pm25_max": 139.7,
+      "pm25_hours": 24,
+      "temp_mean": -10.3,
+      "wind_speed_mean": 2.5
+    },
+    {
+      "date": "2025-12-26",
+      "pm25_mean": 64.2,
+      "pm25_max": 101.3,
+      "pm25_hours": 24,
+      "temp_mean": -8.2,
+      "wind_speed_mean": 4.8
+    },
+    {
+      "date": "2025-12-27",
+      "pm25_mean": 31.5,
+      "pm25_max": 58.9,
+      "pm25_hours": 24,
+      "temp_mean": -3.4,
+      "wind_speed_mean": 11.7
+    },
+    {
+      "date": "2025-12-28",
+      "pm25_mean": 22.7,
+      "pm25_max": 41.2,
+      "pm25_hours": 24,
+      "temp_mean": -2.1,
+      "wind_speed_mean": 9.8
+    },
+    {
+      "date": "2025-12-29",
+      "pm25_mean": 38.4,
+      "pm25_max": 66.0,
+      "pm25_hours": 24,
+      "temp_mean": -4.6,
+      "wind_speed_mean": 5.3
+    },
+    {
+      "date": "2025-12-30",
+      "pm25_mean": 52.9,
+      "pm25_max": 88.1,
+      "pm25_hours": 24,
+      "temp_mean": -6.8,
+      "wind_speed_mean": 3.9
+    },
+    {
+      "date": "2025-12-31",
+      "pm25_mean": 76.8,
+      "pm25_max": 131.5,
+      "pm25_hours": 24,
+      "temp_mean": -9.5,
+      "wind_speed_mean": 2.7
+    },
+    {
+      "date": "2026-01-01",
+      "pm25_mean": 104.5,
+      "pm25_max": 212.8,
+      "pm25_hours": 24,
+      "temp_mean": -11.2,
+      "wind_speed_mean": 2.2
+    },
+    {
+      "date": "2026-01-02",
+      "pm25_mean": 92.1,
+      "pm25_max": 160.4,
+      "pm25_hours": 24,
+      "temp_mean": -10.6,
+      "wind_speed_mean": 2.6
+    },
+    {
+      "date": "2026-01-03",
+      "pm25_mean": 58.7,
+      "pm25_max": 97.2,
+      "pm25_hours": 24,
+      "temp_mean": -7.0,
+      "wind_speed_mean": 5.1
+    },
+    {
+      "date": "2026-01-04",
+      "pm25_mean": 33.0,
+      "pm25_max": 61.8,
+      "pm25_hours": 24,
+      "temp_mean": -3.9,
+      "wind_speed_mean": 8.6
+    },
+    {
+      "date": "2026-01-05",
+      "pm25_mean": null,
+      "pm25_max": null,
+      "pm25_hours": 11,
+      "temp_mean": -2.8,
+      "wind_speed_mean": 10.4
+    },
+    {
+      "date": "2026-01-06",
+      "pm25_mean": 18.6,
+      "pm25_max": 34.9,
+      "pm25_hours": 24,
+      "temp_mean": -1.5,
+      "wind_speed_mean": 12.3
+    },
+    {
+      "date": "2026-01-07",
+      "pm25_mean": 8.4,
+      "pm25_max": 15.1,
+      "pm25_hours": 24,
+      "temp_mean": -0.6,
+      "wind_speed_mean": 14.8
+    },
+    {
+      "date": "2026-01-08",
+      "pm25_mean": 26.3,
+      "pm25_max": 47.5,
+      "pm25_hours": 24,
+      "temp_mean": -4.2,
+      "wind_speed_mean": 6.0
+    },
+    {
+      "date": "2026-01-09",
+      "pm25_mean": 44.8,
+      "pm25_max": 76.3,
+      "pm25_hours": 24,
+      "temp_mean": -6.5,
+      "wind_speed_mean": 4.1
+    },
+    {
+      "date": "2026-01-10",
+      "pm25_mean": 67.5,
+      "pm25_max": 112.9,
+      "pm25_hours": 24,
+      "temp_mean": -8.9,
+      "wind_speed_mean": 3.0
+    },
+    {
+      "date": "2026-01-11",
+      "pm25_mean": 129.4,
+      "pm25_max": 221.6,
+      "pm25_hours": 24,
+      "temp_mean": -12.7,
+      "wind_speed_mean": 1.9
+    },
+    {
+      "date": "2026-01-12",
+      "pm25_mean": 146.2,
+      "pm25_max": 248.3,
+      "pm25_hours": 24,
+      "temp_mean": -13.4,
+      "wind_speed_mean": 1.7
+    },
+    {
+      "date": "2026-01-13",
+      "pm25_mean": 97.3,
+      "pm25_max": 168.5,
+      "pm25_hours": 24,
+      "temp_mean": -11.0,
+      "wind_speed_mean": 2.4
+    },
+    {
+      "date": "2026-01-14",
+      "pm25_mean": 81.6,
+      "pm25_max": 142.0,
+      "pm25_hours": 24,
+      "temp_mean": -9.8,
+      "wind_speed_mean": 2.8
+    }
+  ],
+  "weather": [
+    {
+      "date": "2026-01-15",
+      "lead": "D+0",
+      "temp_mean": -10.4,
+      "temp_min": -15.2,
+      "temp_max": -5.1,
+      "rh_mean": 78.0,
+      "precip_sum": 0.0,
+      "pressure_mean": 932.6,
+      "wind_speed_mean": 2.6,
+      "wind_dir_mean": 165.0,
+      "blh_mean": 240.0
+    },
+    {
+      "date": "2026-01-16",
+      "lead": "D+1",
+      "temp_mean": -12.9,
+      "temp_min": -18.3,
+      "temp_max": -7.6,
+      "rh_mean": 81.0,
+      "precip_sum": 0.0,
+      "pressure_mean": 935.1,
+      "wind_speed_mean": 1.8,
+      "wind_dir_mean": 150.0,
+      "blh_mean": 180.0
+    },
+    {
+      "date": "2026-01-17",
+      "lead": "D+2",
+      "temp_mean": -6.3,
+      "temp_min": -9.7,
+      "temp_max": -3.0,
+      "rh_mean": 92.0,
+      "precip_sum": 6.2,
+      "pressure_mean": 921.4,
+      "wind_speed_mean": 17.5,
+      "wind_dir_mean": 315.0,
+      "blh_mean": 910.0
+    },
+    {
+      "date": "2026-01-18",
+      "lead": "D+3",
+      "temp_mean": -4.8,
+      "temp_min": -9.1,
+      "temp_max": -0.9,
+      "rh_mean": 74.0,
+      "precip_sum": 0.4,
+      "pressure_mean": 926.8,
+      "wind_speed_mean": 11.2,
+      "wind_dir_mean": 300.0,
+      "blh_mean": 760.0
+    }
+  ]
+}

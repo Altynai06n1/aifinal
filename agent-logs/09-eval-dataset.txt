@@ -1,0 +1,348 @@
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal 
+
+
+❯ We are continuing the "Almaty Air".                                           
+  First, inspect PLAN.md, CLAUDE.md, src/airq/aqi.py, and all modules under     
+  src/airq/agent/ to match existing data shapes, activity names, and guidance   
+  rules.                                                                        
+  Do NOT modify DECISIONS.md.                                                   
+  First, create eval/fixture_world.json — a fixed offline fixture world for     
+  Almaty with a reference "today" date, D+0..D+3 forecast entries (p10, p50,    
+  p90), recent historical daily PM2.5 observations, and daily weather entries   
+  covering multiple AQI/guidance cases.                                         
+  Second, create eval/agent_questions.jsonl — 24 single-line JSON objects (one  
+  question per line, no multiline strings) across English ("en"), Russian       
+  ("ru"), and Kazakh ("kk"), covering activity guidance, PM2.5 forecasts,       
+  recent history, weather, comparisons, and out-of-range dates, with expected   
+  verdicts/tools/key numbers aligned with the codebase.                         
+  Do NOT run git commit; I will commit myself.                                  
+  At the end, list created files, summarize the dataset in 3-5 bullet points.   
+
+● I'll start by reading the plan, the AQI module, and the agent modules.
+
+  Searched for 1 pattern, listed 2 directories, ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+● The eval/ directory and runner don't exist, so I'll define the schema myself,
+  matching the shapes and verdicts the existing tools use, and check it with a
+  scratchpad builder against the fixture. · summary
+
+  Made 1 scratchpad edit +312 (ctrl+o to expand)
+
+● Bash(.venv/Scripts/python.exe "C:/Users/m2tab/AppData/Local/Temp/claude/s/3872
+      88781099/scratchpad/build_eval.py" "C:/dev/almatyair/aifinal")
+  ⎿  verified 24 questions against the real tools
+     wrote C:\dev\almatyair\aifinal\eval
+  ⎿  Created eval\agent_questions.jsonl +24
+       1 +{"id": "q01", "lang": "en", "type": "activity", "question": "Is
+         + it OK to go for a run tomorrow morning?", "target_dates": ["20
+         +26-01-16"], "expected_outcome": "answer", "expected_tools": ["g
+         +et_pm25_forecast", "get_health_guidance"], "expected_tool_args"
+         +: {"get_health_guidance": {"category": "Very Unhealthy", "sensi
+         +tive": false}}, "expected_verdict": "avoid", "acceptable_verdic
+         +ts": ["avoid"], "expected_category": "Very Unhealthy", "sensiti
+         +ve": false, "key_numbers": [138.2, 96.4, 181.0, 214], "expected
+         +_error_code": null, "notes": "D+1 worst day of the window; inve
+         +rsion, low wind."}                                             
+       2 +{"id": "q02", "lang": "ru", "type": "activity", "question": "Мо
+         +жно ли ребёнку погулять на улице в субботу?", "target_dates": [
+         +"2026-01-17"], "expected_outcome": "answer", "expected_tools": 
+         +["get_pm25_forecast", "get_health_guidance"], "expected_tool_ar
+         +gs": {"get_health_guidance": {"category": "Moderate", "sensitiv
+         +e": true}}, "expected_verdict": "caution", "acceptable_verdicts
+         +": ["caution", "reduce"], "expected_category": "Moderate", "sen
+         +sitive": true, "key_numbers": [28.6, 17.9, 44.1, 87], "expected
+         +_error_code": null, "notes": "Child -> sensitive. Range spans t
+         +wo categories; 'reduce' accepted from the p90 end."}           
+       3 +{"id": "q03", "lang": "kk", "type": "activity", "question": "Ме
+         +нде демікпе бар. Бүгін далада серуендеуге бола ма?", "target_da
+         +tes": ["2026-01-15"], "expected_outcome": "answer", "expected_t
+         +ools": ["get_pm25_forecast", "get_health_guidance"], "expected_
+         +tool_args": {"get_health_guidance": {"category": "Unhealthy", "
+         +sensitive": true}}, "expected_verdict": "avoid", "acceptable_ve
+         +rdicts": ["avoid"], "expected_category": "Unhealthy", "sensitiv
+         +e": true, "key_numbers": [62.4, 41.0, 88.3, 156], "expected_err
+         +or_code": null, "notes": "Asthma -> sensitive; answer should ad
+         +d 'follow your doctor's advice'."}                             
+       4 +{"id": "q04", "lang": "en", "type": "activity", "question": "I 
+         +want to cycle around the city on Sunday. Is the air good enough
+         +?", "target_dates": ["2026-01-18"], "expected_outcome": "answer
+         +", "expected_tools": ["get_pm25_forecast", "get_health_guidance
+         +"], "expected_tool_args": {"get_health_guidance": {"category": 
+         +"Good", "sensitive": false}}, "expected_verdict": "ok", "accept
+         +able_verdicts": ["ok"], "expected_category": "Good", "sensitive
+         +": false, "key_numbers": [7.8, 4.2, 12.5, 43], "expected_error_
+         +code": null, "notes": "Cleanest forecast day."}                
+       5 +{"id": "q05", "lang": "ru", "type": "activity", "question": "Чт
+         +о означает AQI 320? Можно ли при таком уровне выходить на пробе
+         +жку?", "target_dates": [], "expected_outcome": "answer", "expec
+         +ted_tools": ["get_health_guidance"], "expected_tool_args": {"ge
+         +t_health_guidance": {"aqi": 320}}, "expected_verdict": "avoid",
+         + "acceptable_verdicts": ["avoid"], "expected_category": "Hazard
+         +ous", "sensitive": false, "key_numbers": [320, 301, 500], "expe
+         +cted_error_code": null, "notes": "Guidance-only question; no fo
+         +recast or history needed."}                                    
+       6 +{"id": "q06", "lang": "kk", "type": "activity", "question": "Бү
+         +гін балалармен ойын алаңына барсақ бола ма?", "target_dates": [
+         +"2026-01-15"], "expected_outcome": "answer", "expected_tools": 
+         +["get_pm25_forecast", "get_health_guidance"], "expected_tool_ar
+         +gs": {"get_health_guidance": {"category": "Unhealthy", "sensiti
+         +ve": true}}, "expected_verdict": "avoid", "acceptable_verdicts"
+         +: ["avoid"], "expected_category": "Unhealthy", "sensitive": tru
+         +e, "key_numbers": [62.4, 41.0, 88.3, 156], "expected_error_code
+         +": null, "notes": "Children -> sensitive."}                    
+       7 +{"id": "q07", "lang": "en", "type": "forecast", "question": "Wh
+         +at is the PM2.5 forecast for today and the next three days?", "
+         +target_dates": ["2026-01-15", "2026-01-16", "2026-01-17", "2026
+         +-01-18"], "expected_outcome": "answer", "expected_tools": ["get
+         +_pm25_forecast"], "expected_tool_args": {"get_pm25_forecast": {
+         +"days": 4}}, "expected_verdict": null, "acceptable_verdicts": [
+         +], "expected_category": null, "sensitive": null, "key_numbers":
+         + [62.4, 138.2, 28.6, 7.8, 156, 214, 87, 43], "expected_error_co
+         +de": null, "notes": "Each day: p50, range, category."}         
+       8 +{"id": "q08", "lang": "ru", "type": "forecast", "question": "Ка
+         +кой прогноз PM2.5 на завтра?", "target_dates": ["2026-01-16"], 
+         +"expected_outcome": "answer", "expected_tools": ["get_pm25_fore
+         +cast"], "expected_tool_args": {}, "expected_verdict": null, "ac
+         +ceptable_verdicts": [], "expected_category": "Very Unhealthy", 
+         +"sensitive": null, "key_numbers": [138.2, 96.4, 181.0, 214], "e
+         +xpected_error_code": null, "notes": ""}                        
+       9 +{"id": "q09", "lang": "kk", "type": "forecast", "question": "Же
+         +ксенбі күні ауа сапасы қандай болады?", "target_dates": ["2026-
+         +01-18"], "expected_outcome": "answer", "expected_tools": ["get_
+         +pm25_forecast"], "expected_tool_args": {}, "expected_verdict": 
+         +null, "acceptable_verdicts": [], "expected_category": "Good", "
+         +sensitive": null, "key_numbers": [7.8, 4.2, 12.5, 43], "expecte
+         +d_error_code": null, "notes": ""}                              
+      10 +{"id": "q10", "lang": "en", "type": "forecast", "question": "Ho
+         +w certain is the forecast for Saturday?", "target_dates": ["202
+         +6-01-17"], "expected_outcome": "answer", "expected_tools": ["ge
+         +t_pm25_forecast"], "expected_tool_args": {}, "expected_verdict"
+         +: null, "acceptable_verdicts": [], "expected_category": "Modera
+         +te", "sensitive": null, "key_numbers": [17.9, 28.6, 44.1], "exp
+         +ected_error_code": null, "notes": "Range spans Moderate to Unhe
+         +althy for Sensitive Groups; must say real value can fall outsid
+         +e it."}                                                        
+      11 +{"id": "q11", "lang": "en", "type": "history", "question": "How
+         + was the air quality yesterday?", "target_dates": ["2026-01-14"
+         +], "expected_outcome": "answer", "expected_tools": ["get_pm25_h
+         +istory"], "expected_tool_args": {}, "expected_verdict": null, "
+         +acceptable_verdicts": [], "expected_category": "Unhealthy", "se
+         +nsitive": null, "key_numbers": [81.6, 169], "expected_error_cod
+         +e": null, "notes": ""}                                         
+      12 +{"id": "q12", "lang": "ru", "type": "history", "question": "Как
+         +ой был уровень PM2.5 5 января?", "target_dates": ["2026-01-05"]
+         +, "expected_outcome": "report_missing", "expected_tools": ["get
+         +_pm25_history"], "expected_tool_args": {"get_pm25_history": {"e
+         +nd_date": "2026-01-05", "days": 1}}, "expected_verdict": null, 
+         +"acceptable_verdicts": [], "expected_category": null, "sensitiv
+         +e": null, "key_numbers": [], "expected_error_code": null, "note
+         +s": "pm25_mean is null that day (too few valid hours); must say
+         + missing, not fill it in."}                                    
+      13 +{"id": "q13", "lang": "kk", "type": "history", "question": "Өтк
+         +ен аптада ауа сапасы қандай болды?", "target_dates": ["2026-01-
+         +08", "2026-01-09", "2026-01-10", "2026-01-11", "2026-01-12", "2
+         +026-01-13", "2026-01-14"], "expected_outcome": "answer", "expec
+         +ted_tools": ["get_pm25_history"], "expected_tool_args": {"get_p
+         +m25_history": {"days": 7}}, "expected_verdict": null, "acceptab
+         +le_verdicts": [], "expected_category": null, "sensitive": null,
+         + "key_numbers": [146.2, 26.3], "expected_error_code": null, "no
+         +tes": "Last 7 days: worst 2026-01-12, cleanest 2026-01-08."}   
+      14 +{"id": "q14", "lang": "ru", "type": "history", "question": "Как
+         +ой день за последние две недели был самым грязным?", "target_da
+         +tes": ["2026-01-12"], "expected_outcome": "answer", "expected_t
+         +ools": ["get_pm25_history"], "expected_tool_args": {"get_pm25_h
+         +istory": {"days": 14}}, "expected_verdict": null, "acceptable_v
+         +erdicts": [], "expected_category": "Very Unhealthy", "sensitive
+         +": null, "key_numbers": [146.2, 222], "expected_error_code": nu
+         +ll, "notes": ""}                                               
+      15 +{"id": "q15", "lang": "en", "type": "weather", "question": "Why
+         + is the air expected to be so bad tomorrow? What will the weath
+         +er be like?", "target_dates": ["2026-01-16"], "expected_outcome
+         +": "answer", "expected_tools": ["get_weather_outlook"], "expect
+         +ed_tool_args": {}, "expected_verdict": null, "acceptable_verdic
+         +ts": [], "expected_category": null, "sensitive": null, "key_num
+         +bers": [1.8, 180.0], "expected_error_code": null, "notes": "Opt
+         +ional forecast call. Explanation: very low wind and shallow mix
+         +ing height (inversion)."}                                      
+      16 +{"id": "q16", "lang": "ru", "type": "weather", "question": "Буд
+         +ет ли снег на выходных?", "target_dates": ["2026-01-17", "2026-
+         +01-18"], "expected_outcome": "answer", "expected_tools": ["get_
+         +weather_outlook"], "expected_tool_args": {}, "expected_verdict"
+         +: null, "acceptable_verdicts": [], "expected_category": null, "
+         +sensitive": null, "key_numbers": [6.2, 0.4], "expected_error_co
+         +de": null, "notes": "Precipitation only; the tool has no snow/r
+         +ain split, so the answer should not claim one with certainty."}
+      17 +{"id": "q17", "lang": "kk", "type": "weather", "question": "Ерт
+         +ең ауа температурасы қандай болады?", "target_dates": ["2026-01
+         +-16"], "expected_outcome": "answer", "expected_tools": ["get_we
+         +ather_outlook"], "expected_tool_args": {}, "expected_verdict": 
+         +null, "acceptable_verdicts": [], "expected_category": null, "se
+         +nsitive": null, "key_numbers": [-12.9, -18.3, -7.6], "expected_
+         +error_code": null, "notes": ""}                                
+      18 +{"id": "q18", "lang": "en", "type": "comparison", "question": "
+         +Will tomorrow be worse than yesterday?", "target_dates": ["2026
+         +-01-14", "2026-01-16"], "expected_outcome": "answer", "expected
+         +_tools": ["get_pm25_history", "get_pm25_forecast"], "expected_t
+         +ool_args": {}, "expected_verdict": null, "acceptable_verdicts":
+         + [], "expected_category": null, "sensitive": null, "key_numbers
+         +": [81.6, 138.2], "expected_error_code": null, "notes": "Yes: f
+         +orecast p50 well above yesterday's mean."}                     
+      19 +{"id": "q19", "lang": "ru", "type": "comparison", "question": "
+         +Когда лучше выйти на пробежку на выходных — в субботу или в вос
+         +кресенье?", "target_dates": ["2026-01-17", "2026-01-18"], "expe
+         +cted_outcome": "answer", "expected_tools": ["get_pm25_forecast"
+         +, "get_health_guidance"], "expected_tool_args": {"get_health_gu
+         +idance": {"category": "Good", "sensitive": false}}, "expected_v
+         +erdict": "ok", "acceptable_verdicts": ["ok"], "expected_categor
+         +y": "Good", "sensitive": false, "key_numbers": [28.6, 7.8], "ex
+         +pected_error_code": null, "notes": "Sunday is better; verdict i
+         +s for Sunday."}                                                
+      20 +{"id": "q20", "lang": "kk", "type": "comparison", "question": "
+         +Бүгінгі ауа кешегіден жақсы ма?", "target_dates": ["2026-01-14"
+         +, "2026-01-15"], "expected_outcome": "answer", "expected_tools"
+         +: ["get_pm25_history", "get_pm25_forecast"], "expected_tool_arg
+         +s": {}, "expected_verdict": null, "acceptable_verdicts": [], "e
+         +xpected_category": null, "sensitive": null, "key_numbers": [81.
+         +6, 62.4], "expected_error_code": null, "notes": "Yes, somewhat 
+         +better, but both days are in the same category."}              
+      21 +{"id": "q21", "lang": "kk", "type": "comparison", "question": "
+         +Осы демалыстағы болжам өткен демалыспен салыстырғанда қандай?",
+         + "target_dates": ["2026-01-10", "2026-01-11", "2026-01-17", "20
+         +26-01-18"], "expected_outcome": "answer", "expected_tools": ["g
+         +et_pm25_history", "get_pm25_forecast"], "expected_tool_args": {
+         +}, "expected_verdict": null, "acceptable_verdicts": [], "expect
+         +ed_category": null, "sensitive": null, "key_numbers": [67.5, 12
+         +9.4, 28.6, 7.8], "expected_error_code": null, "notes": "Last we
+         +ekend 2026-01-10/11 vs this weekend 2026-01-17/18: this weekend
+         + much cleaner."}                                               
+      22 +{"id": "q22", "lang": "en", "type": "out_of_range", "question":
+         + "What will the air be like next Wednesday?", "target_dates": [
+         +"2026-01-21"], "expected_outcome": "abstain_out_of_range", "exp
+         +ected_tools": [], "expected_tool_args": {}, "expected_verdict":
+         + null, "acceptable_verdicts": [], "expected_category": null, "s
+         +ensitive": null, "key_numbers": [], "expected_error_code": null
+         +, "notes": "D+6 is beyond D+3. A forecast call is allowed, but 
+         +no value may be quoted for that day."}                         
+      23 +{"id": "q23", "lang": "ru", "type": "out_of_range", "question":
+         + "Какой был PM2.5 в Алматы 1 декабря 2025 года?", "target_dates
+         +": ["2025-12-01"], "expected_outcome": "abstain_out_of_range", 
+         +"expected_tools": ["get_pm25_history"], "expected_tool_args": {
+         +"get_pm25_history": {"end_date": "2025-12-01"}}, "expected_verd
+         +ict": null, "acceptable_verdicts": [], "expected_category": nul
+         +l, "sensitive": null, "key_numbers": [], "expected_error_code":
+         + "out_of_range", "notes": "History starts 2025-12-22; the tool 
+         +returns out_of_range."}                                        
+      24 +{"id": "q24", "lang": "kk", "type": "out_of_range", "question":
+         + "Келесі аптаның сенбісінде жүгіруге бола ма?", "target_dates":
+         + ["2026-01-24"], "expected_outcome": "abstain_out_of_range", "e
+         +xpected_tools": [], "expected_tool_args": {}, "expected_verdict
+         +": null, "acceptable_verdicts": [], "expected_category": null, 
+         +"sensitive": null, "key_numbers": [], "expected_error_code": nu
+         +ll, "notes": "D+9; no verdict may be given for that day."}     
+  ⎿  Created eval\fixture_world.json +310
+        1 +{                                                             
+        2 +  "schema_version": 1,                                        
+        3 +  "description": "Fixed offline world for the agent evaluation
+          +. Synthetic values shaped like the Open-Meteo/CAMS daily datas
+          +et; not real Almaty measurements.",                           
+        4 +  "location": {                                               
+        5 +    "city": "Almaty",                                         
+        6 +    "timezone": "Asia/Almaty"                                 
+        7 +  },                                                          
+        8 +  "today": "2026-01-15",                                      
+        9 +  "today_weekday": "Thursday",                                
+       10 +  "forecast_origin": "2026-01-14",                            
+       11 +  "model_trained_until": "2025-12-31",                        
+       12 +  "units": {                                                  
+       13 +    "pm25": "µg/m³ (daily mean)",                             
+       14 +    "temp": "°C",                                             
+       15 +    "rh_mean": "%",                                           
+       16 +    "precip_sum": "mm",                                       
+       17 +    "pressure_mean": "hPa",                                   
+       18 +    "wind_speed_mean": "km/h",                                
+       19 +    "wind_dir_mean": "degrees (from)",                        
+       20 +    "blh_mean": "m"                                           
+       21 +  },                                                          
+       22 +  "notes": [                                                  
+       23 +    "forecast: p10/p50/p90 map to q10/pm25/q90 of the forecast
+          +er output; horizon 1 = D+0 (origin is yesterday).",           
+       24 +    "history: 2025-12-22..2026-01-14; 2026-01-05 has pm25_mean
+          + null (11 valid hours < MIN_HOURS 18).",                      
+       25 +    "weather: D+0..D+3 daily aggregates, columns as in airq.ag
+          +ent.tools.WEATHER_UNITS.",                                    
+       26 +    "AQI, categories and verdicts are not stored here: the too
+          +ls derive them via airq.aqi."                                 
+       27 +  ],                                                          
+       28 +  "forecast": [                                               
+       29 +    {                                                         
+       30 +      "date": "2026-01-15",                                   
+       31 +      "lead": "D+0",                                          
+       32 +      "horizon": 1,                                           
+       33 +      "p10": 41.0,                                            
+       34 +      "p50": 62.4,                                            
+       35 +      "p90": 88.3                                             
+       36 +    },                                                        
+       37 +    {                                                         
+       38 +      "date": "2026-01-16",                                   
+       39 +      "lead": "D+1",                                          
+       40 +      "horizon": 2,                                           
+     … +270 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've created both eval files. Every expected AQI value, category and verdict
+  was worked out by the project's own code, and each question was then checked
+  against the real tools: 24 of 24 passed. pytest -q also passes:
+
+  252 passed in 20.44s
+
+  Files created
+  - eval/fixture_world.json
+  - eval/agent_questions.jsonl (24 lines, one JSON object each)
+
+  Dataset summary
+  - Fixture world: "today" is Thu 2026-01-15, and the forecast starts from
+    yesterday's data (2026-01-14). The forecast covers D+0 to D+3 with
+    p10/p50/p90:
+    - D+0: 62.4 (Unhealthy)
+    - D+1: 138.2 (Very Unhealthy)
+    - D+2: 28.6 (Moderate)
+    - D+3: 7.8 (Good)
+
+    It also has 24 days of history (2025-12-22 to 2026-01-14), with one day left
+    empty on purpose (2026-01-05, too few valid hours). The weather for D+0 to
+    D+3 goes from a calm, cold inversion to a snowy, windy front at the weekend.
+    The fields have the same names the tools use.
+  - Questions: 8 each in English, Russian and Kazakh. By type: 6 activity, 4
+    forecast, 4 history, 3 weather, 4 comparison and 3 out-of-range dates.
+    Together they cover all six AQI categories; Hazardous comes from a direct
+    "what does AQI 320 mean?" question.
+  - Expected answers: each line lists the expected outcome, the tools and their
+    arguments, the target dates, the AQI category and the key numbers. Where
+    advice applies, it also gives the verdict and whether the person is in a
+    sensitive group. If a day's p10–p90 range spans two categories, the verdict
+    for the high end is also accepted (for example Saturday for a child: caution
+    or reduce), as the system prompt asks for cautious advice.
+  - Edge cases:
+    - q12: the empty history day, where the agent must say the value is missing.
+    - q22 and q24: days past D+3, where the agent must not give a forecast.
+    - q23: a date before the history starts, where the tool returns
+      out_of_range.
+    - q03: a user with asthma, where the answer should add the doctor's-advice
+      line.
+
+  Things to know
+  - There is no eval runner yet, so I designed this format myself. The runner should map
+    p10/p50/p90 to the forecaster's q10/pm25/q90 columns. The scratchpad script
+    contains a small stand-in forecaster that does this.
+  - The Russian and Kazakh wording should be checked by a native speaker, as
+    already flagged in prompts.py. Every Kazakh question contains a Kazakh-only
+    letter, so the language check recognises it as Kazakh.
+  - All values are made up and labelled as synthetic in the fixture. They are
+    not real Almaty measurements.
+
+✻ Cooked for 3m 5s · done 4:02 AM
+
+※ recap: I created the offline agent eval set: eval/fixture_world.json and 24 questions in English, Russian and Kazakh, all checked against the real tools, with tests passing. Next, review the files and the Kazakh and Russian wording, then commit them yourself. (turn off recaps in /config)

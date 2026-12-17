@@ -4,7 +4,7 @@ Entry points (CLI, app, eval) import from here, so they do not depend on the mod
 """
 from airq.agent.loop import (
     ANSWERED,
-    EMPTY_QUESTION,
+    EMPTY_QUESTION, 
     EMPTY_REPLY,
     MAX_STEPS,
     PROVIDER_ERROR,
@@ -26,7 +26,7 @@ __all__ = [
     "MAX_STEPS",
     "PROVIDER_ERROR",
     "UNGROUNDED",
-    "AgentConfig",
+    "AgentConfig", 
     "AgentResult",
     "ChatProvider",
     "ChatResponse",

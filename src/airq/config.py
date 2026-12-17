@@ -9,9 +9,9 @@ ALMATY_LON = 76.8897
 TIMEZONE = "Asia/Almaty"
 
 ROOT = Path(os.environ.get("AIRQ_ROOT", Path(__file__).resolve().parents[2]))
-RAW_DIR = ROOT / "data" / "raw"
+RAW_DIR = ROOT / "data" / "raw" 
 PROCESSED_DIR = ROOT / "data" / "processed"
-MODELS_DIR = ROOT / "models"
+MODELS_DIR = ROOT / "models" 
 RESULTS_DIR = ROOT / "results"
 EVAL_DIR = ROOT / "eval"
 
