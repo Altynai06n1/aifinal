@@ -2,7 +2,7 @@
 ▝▜██████▀  Opus 5.5 · Claude Pro
  ▝▝   ▝▝   C:\dev\almatyair\aifinal 
 
-
+ 
 ❯ We are continuing the "Almaty Air".                                           
   First, inspect PLAN.md, CLAUDE.md, src/airq/aqi.py, and all modules under     
   src/airq/agent/ to match existing data shapes, activity names, and guidance   

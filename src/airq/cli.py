@@ -11,7 +11,8 @@ Subcommands:
     eval-forecast  rolling-origin backtest vs persistence, written to results/
     forecast       print the D+0..D+3 forecast (--fixture: offline demo world)
     ask            ask the agent a question (--fixture: the offline demo world as data)
-    eval-agent     run the agent evaluation (--check: offline question-set check)
+    eval-agent     run the agent evaluation (--check: offline question-set check,
+                   --merge: combine a run done in parts)
 
 Expected failures (no cached data, no model, no LLM settings, network errors)
 are turned into one short "error: ..." line with a hint for the next step and
@@ -332,10 +333,18 @@ def cmd_eval_agent(args: argparse.Namespace) -> int:
         argv += ["--ids", *args.ids]
     if args.check:
         argv.append("--check")
+    if args.merge:
+        if args.check or args.ids:
+            raise CliError("--merge cannot be combined with --check or --ids")
+        missing = [str(d) for d in args.merge if not Path(d).is_dir()]
+        if missing:
+            raise CliError(f"result folder(s) not found: {', '.join(missing)}")
+        argv += ["--merge", *map(str, args.merge)]
     for path, what in ((args.questions, "question set"), (args.world, "fixture world")):
         if not Path(path).exists():
             raise CliError(f"{what} not found at {path}")
-    provider = None if args.check else _provider()  # fail fast on missing LLM settings
+    # Fail fast on missing LLM settings; --check and --merge make no LLM call.
+    provider = None if args.check or args.merge else _provider()
     return agent_eval.main(argv, provider=provider)
 
 
@@ -412,6 +421,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=Path, default=RESULTS_DIR)
     p.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
     p.add_argument("--ids", nargs="+", help="only these question ids")
+    p.add_argument("--merge", nargs="+", type=Path, metavar="DIR",
+                   help="combine result folders of a run done in parts (e.g. results/part_a1 ...); no LLM")
     p.set_defaults(func=cmd_eval_agent)
     return parser
 

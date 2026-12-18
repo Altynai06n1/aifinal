@@ -17,6 +17,8 @@ The world is `eval/fixture_world.json` (synthetic, fixed "today"), loaded into a
 Run (real LLM, settings from the environment / .env):
     python -m airq.evaluation.agent_eval            # both systems, writes results/
     python -m airq.evaluation.agent_eval --check    # offline: question set vs fixture world only
+    python -m airq.evaluation.agent_eval --merge results/part_a1 results/part_b1 ...
+                                                    # join a run split by an API quota; no LLM
 """
 from __future__ import annotations
 
@@ -715,6 +717,89 @@ def export_results(
     return paths
 
 
+# ---------------------------------------------------------------- merging partial runs
+
+# Settings that define the experiment: parts that differ here must not be summed into one result.
+_MERGE_META_KEYS: tuple[str, ...] = ("model", "temperature", "questions", "world", "world_today")
+
+
+def load_answers(path: Path | str) -> list[ScoredAnswer]:
+    """Rows as `export_results` wrote them; the stored scores are reused, not recomputed."""
+    rows: list[ScoredAnswer] = []
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            rows.append(ScoredAnswer(**json.loads(line)))
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise ValueError(f"{path}:{number}: not an answer row ({exc})") from None
+    return rows
+
+
+def _part_files(part: Path, prefix: str) -> tuple[Path, Path]:
+    answers, summary = part / f"{prefix}_answers.jsonl", part / f"{prefix}_summary.json"
+    for path in (answers, summary):
+        if not path.exists():
+            raise ValueError(f"{part}: missing {path.name}")
+    return answers, summary
+
+
+def _shared_meta(metas: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """One value per setting across all parts, or an error naming each part's value."""
+    shared: dict[str, Any] = {}
+    for key in _MERGE_META_KEYS:
+        values = {part: meta.get(key) for part, meta in metas.items()}
+        if len({json.dumps(v) for v in values.values()}) > 1:
+            raise ValueError(f"parts disagree on {key}: {values}")
+        shared[key] = next(iter(values.values()), None)
+    return shared
+
+
+def _coverage_problems(rows: Sequence[ScoredAnswer], questions: Sequence[Question], systems: Sequence[str]) -> list[str]:
+    """Each requested system must answer each question exactly once, and nothing else."""
+    expected = [q.id for q in questions]
+    problems = [f"unexpected system {s!r}" for s in sorted({r.system for r in rows} - set(systems))]
+    for system in systems:
+        ids = [r.id for r in rows if r.system == system]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        missing = [i for i in expected if i not in ids]
+        unknown = sorted(set(ids) - set(expected))
+        for label, found in (("duplicate", duplicates), ("missing", missing), ("unknown", unknown)):
+            if found:
+                problems.append(f"{system}: {label} question id(s) {found}")
+    return problems
+
+
+def merge_parts(
+    parts: Sequence[Path | str], questions: Sequence[Question], systems: Sequence[str] = SYSTEMS, prefix: str = "agent_eval"
+) -> tuple[list[ScoredAnswer], dict[str, Any]]:
+    """Joins runs that were split by a request quota into the rows one full run would give.
+
+    Rows come back in `evaluate`'s order (question file order, then system), so the
+    merged files look like those of a single run.
+    """
+    rows: list[ScoredAnswer] = []
+    metas: dict[str, Mapping[str, Any]] = {}
+    for part in map(Path, parts):
+        answers, summary = _part_files(part, prefix)
+        rows.extend(load_answers(answers))
+        metas[str(part)] = json.loads(summary.read_text(encoding="utf-8")).get("meta", {})
+    shared = _shared_meta(metas)
+    problems = _coverage_problems(rows, questions, systems)
+    if problems:
+        raise ValueError("cannot merge: " + "; ".join(problems))
+    order = {q.id: i for i, q in enumerate(questions)}
+    rows.sort(key=lambda r: (order[r.id], list(systems).index(r.system)))
+    meta = {
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        **shared,
+        "n_questions": len(questions),
+        "systems": ", ".join(systems),
+        "merged_from": ", ".join(Path(p).name for p in parts),
+    }
+    return rows, meta
+
+
 # ---------------------------------------------------------------- command line
 
 
@@ -726,7 +811,25 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
     parser.add_argument("--ids", nargs="+", help="only these question ids")
     parser.add_argument("--check", action="store_true", help="validate questions against the fixture world; no LLM")
-    return parser.parse_args(argv)
+    parser.add_argument("--merge", nargs="+", type=Path, metavar="DIR",
+                        help="combine the result folders of a run done in parts; no LLM")
+    args = parser.parse_args(argv)
+    if args.merge and (args.check or args.ids):
+        parser.error("--merge cannot be combined with --check or --ids")
+    return args
+
+
+def _merge(args: argparse.Namespace, questions: Sequence[Question]) -> int:
+    try:
+        rows, meta = merge_parts(args.merge, questions, systems=args.systems)
+    except ValueError as exc:
+        print(f"merge failed: {exc}")
+        return 1
+    summary = summarize(rows, meta)
+    for name, path in export_results(rows, summary, args.out).items():
+        print(f"wrote {name}: {path}")
+    print(f"merged {len(rows)} answers from {len(args.merge)} part(s), model {meta['model']}")
+    return 0
 
 
 def _meta(provider: Any, args: argparse.Namespace, world: Mapping[str, Any], n: int) -> dict[str, Any]:
@@ -748,6 +851,8 @@ def main(argv: Sequence[str] | None = None, provider: ChatProvider | None = None
     """`provider` is injectable so the whole command can be tested offline."""
     args = _parse_args(argv)
     questions = load_questions(args.questions)
+    if args.merge:
+        return _merge(args, questions)
     if args.ids:
         questions = [q for q in questions if q.id in set(args.ids)]
     world = load_world(args.world)

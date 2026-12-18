@@ -1,0 +1,623 @@
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\dev\almatyair\aifinal
+
+
+❯ Read src/airq/evaluation/agent_eval.py and src/airq/cli.py. One agent         
+  evaluation was run in                                                         
+  parts because of the free API limit of 50 requests per day: results/part_a1,  
+  part_a2, part_a3                                                              
+  (system "agent", questions q01-q08, q09-q16, q17-q24) and results/part_b1,    
+  part_b2                                                                       
+  (system "baseline", q01-q12, q13-q24). Add a --merge DIR [DIR ...] option to  
+  python -m airq eval-agent that reads the answer files from these folders,     
+  checks that every                                                             
+  question id appears exactly once per system and that the model name is the    
+  same in all parts,                                                            
+  and writes the combined results/agent_eval_answers.jsonl,                     
+  agent_eval_summary.json and                                                   
+  agent_eval_summary.md with the existing summarize/export functions. Add a     
+  test.                                                                         
+  Show me the plan first, then implement and run pytest -q.                     
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Now let me look at what the part folders actually contain.
+
+  Read 1 file, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● I'm adding a --merge option that combines the part folders after checking that
+  model, settings, and question coverage match, then implementing it in
+  agent_eval.py and cli.py and testing it against a full run. · summary
+
+● Update(src\airq\evaluation\agent_eval.py)
+  ⎿  Added 83 lines
+      715      return paths
+      716 
+      717 
+      718 +# ------------------------------------------------------------
+          +---- merging partial runs                                     
+      719 +                                                              
+      720 +# Settings that define the experiment: parts that differ here 
+          +must not be summed into one result.                           
+      721 +_MERGE_META_KEYS: tuple[str, ...] = ("model", "temperature", "
+          +questions", "world", "world_today")                           
+      722 +                                                              
+      723 +                                                              
+      724 +def load_answers(path: Path | str) -> list[ScoredAnswer]:     
+      725 +    """Rows as `export_results` wrote them; the stored scores 
+          +are reused, not recomputed."""                                
+      726 +    rows: list[ScoredAnswer] = []                             
+      727 +    for number, line in enumerate(Path(path).read_text(encodin
+          +g="utf-8").splitlines(), start=1):                            
+      728 +        if not line.strip():                                  
+      729 +            continue                                          
+      730 +        try:                                                  
+      731 +            rows.append(ScoredAnswer(**json.loads(line)))     
+      732 +        except (json.JSONDecodeError, TypeError) as exc:      
+      733 +            raise ValueError(f"{path}:{number}: not an answer 
+          +row ({exc})") from None                                       
+      734 +    return rows                                               
+      735 +                                                              
+      736 +                                                              
+      737 +def _part_files(part: Path, prefix: str) -> tuple[Path, Path]:
+      738 +    answers, summary = part / f"{prefix}_answers.jsonl", part 
+          +/ f"{prefix}_summary.json"                                    
+      739 +    for path in (answers, summary):                           
+      740 +        if not path.exists():                                 
+      741 +            raise ValueError(f"{part}: missing {path.name}")  
+      742 +    return answers, summary                                   
+      743 +                                                              
+      744 +                                                              
+      745 +def _shared_meta(metas: Mapping[str, Mapping[str, Any]]) -> di
+          +ct[str, Any]:                                                 
+      746 +    """One value per setting across all parts, or an error nam
+          +ing each part's value."""                                     
+      747 +    shared: dict[str, Any] = {}                               
+      748 +    for key in _MERGE_META_KEYS:                              
+      749 +        values = {part: meta.get(key) for part, meta in metas.
+          +items()}                                                      
+      750 +        if len({json.dumps(v) for v in values.values()}) > 1: 
+      751 +            raise ValueError(f"parts disagree on {key}: {value
+          +s}")                                                          
+      752 +        shared[key] = next(iter(values.values()), None)       
+      753 +    return shared                                             
+      754 +                                                              
+      755 +                                                              
+      756 +def _coverage_problems(rows: Sequence[ScoredAnswer], questions
+          +: Sequence[Question], systems: Sequence[str]) -> list[str]:   
+      757 +    """Each requested system must answer each question exactly
+          + once, and nothing else."""                                   
+      758 +    expected = [q.id for q in questions]                      
+      759 +    problems = [f"unexpected system {s!r}" for s in sorted({r.
+          +system for r in rows} - set(systems))]                        
+      760 +    for system in systems:                                    
+      761 +        ids = [r.id for r in rows if r.system == system]      
+      762 +        duplicates = sorted({i for i in ids if ids.count(i) > 
+          +1})                                                           
+      763 +        missing = [i for i in expected if i not in ids]       
+      764 +        unknown = sorted(set(ids) - set(expected))            
+      765 +        for label, found in (("duplicate", duplicates), ("miss
+          +ing", missing), ("unknown", unknown)):                        
+      766 +            if found:                                         
+      767 +                problems.append(f"{system}: {label} question i
+          +d(s) {found}")                                                
+      768 +    return problems                                           
+      769 +                                                              
+      770 +                                                              
+      771 +def merge_parts(                                              
+      772 +    parts: Sequence[Path | str], questions: Sequence[Question]
+          +, systems: Sequence[str] = SYSTEMS, prefix: str = "agent_eval"
+      773 +) -> tuple[list[ScoredAnswer], dict[str, Any]]:               
+      774 +    """Joins runs that were split by a request quota into the 
+          +rows one full run would give.                                 
+      775 +                                                              
+      776 +    Rows come back in `evaluate`'s order (question file order,
+          + then system), so the                                         
+      777 +    merged files look like those of a single run.             
+      778 +    """                                                       
+      779 +    rows: list[ScoredAnswer] = []                             
+      780 +    metas: dict[str, Mapping[str, Any]] = {}                  
+      781 +    for part in map(Path, parts):                             
+      782 +        answers, summary = _part_files(part, prefix)          
+      783 +        rows.extend(load_answers(answers))                    
+      784 +        metas[str(part)] = json.loads(summary.read_text(encodi
+          +ng="utf-8")).get("meta", {})                                  
+      785 +    shared = _shared_meta(metas)                              
+      786 +    problems = _coverage_problems(rows, questions, systems)   
+      787 +    if problems:                                              
+      788 +        raise ValueError("cannot merge: " + "; ".join(problems
+          +))                                                            
+      789 +    order = {q.id: i for i, q in enumerate(questions)}        
+      790 +    rows.sort(key=lambda r: (order[r.id], list(systems).index(
+          +r.system)))                                                   
+      791 +    meta = {                                                  
+      792 +        "created_at": datetime.now(timezone.utc).isoformat(tim
+          +espec="seconds"),                                             
+      793 +        **shared,                                             
+      794 +        "n_questions": len(questions),                        
+      795 +        "systems": ", ".join(systems),                        
+      796 +        "merged_from": ", ".join(Path(p).name for p in parts),
+      797 +    }                                                         
+      798 +    return rows, meta                                         
+      799 +                                                              
+      800 +                                                              
+      801  # ------------------------------------------------------------
+           ---- command line
+      802 
+      803 
+
+● Update(src\airq\evaluation\agent_eval.py)
+  ⎿  Added 19 lines, removed 1 line
+      809      parser.add_argument("--systems", nargs="+", choices=SYSTEM
+           S, default=list(SYSTEMS))
+      810      parser.add_argument("--ids", nargs="+", help="only these q
+           uestion ids")
+      811      parser.add_argument("--check", action="store_true", help="
+           validate questions against the fixture world; no LLM")
+      812 -    return parser.parse_args(argv)                            
+      812 +    parser.add_argument("--merge", nargs="+", type=Path, metav
+          +ar="DIR",                                                     
+      813 +                        help="combine the result folders of a 
+          +run done in parts; no LLM")                                   
+      814 +    args = parser.parse_args(argv)                            
+      815 +    if args.merge and (args.check or args.ids):               
+      816 +        parser.error("--merge cannot be combined with --check 
+          +or --ids")                                                    
+      817 +    return args                                               
+      818 
+      819 
+      820 +def _merge(args: argparse.Namespace, questions: Sequence[Quest
+          +ion]) -> int:                                                 
+      821 +    try:                                                      
+      822 +        rows, meta = merge_parts(args.merge, questions, system
+          +s=args.systems)                                               
+      823 +    except ValueError as exc:                                 
+      824 +        print(f"merge failed: {exc}")                         
+      825 +        return 1                                              
+      826 +    summary = summarize(rows, meta)                           
+      827 +    for name, path in export_results(rows, summary, args.out).
+          +items():                                                      
+      828 +        print(f"wrote {name}: {path}")                        
+      829 +    print(f"merged {len(rows)} answers from {len(args.merge)} 
+          +part(s), model {meta['model']}")                              
+      830 +    return 0                                                  
+      831 +                                                              
+      832 +                                                              
+      833  def _meta(provider: Any, args: argparse.Namespace, world: Mapp
+           ing[str, Any], n: int) -> dict[str, Any]:
+      834      """Run description for the report. Model name only: never 
+           the key or the endpoint."""
+      835      settings = getattr(provider, "settings", None)
+
+● Update(src\airq\evaluation\agent_eval.py)
+  ⎿  Added 2 lines
+      849      """`provider` is injectable so the whole command can be te
+           sted offline."""
+      850      args = _parse_args(argv)
+      851      questions = load_questions(args.questions)
+      852 +    if args.merge:                                            
+      853 +        return _merge(args, questions)                        
+      854      if args.ids:
+      855          questions = [q for q in questions if q.id in set(args.
+           ids)]
+      856      world = load_world(args.world)
+
+● Update(src\airq\evaluation\agent_eval.py)
+  ⎿  Added 2 lines
+      17  Run (real LLM, settings from the environment / .env):
+      18      python -m airq.evaluation.agent_eval            # both syst
+          ems, writes results/
+      19      python -m airq.evaluation.agent_eval --check    # offline: 
+          question set vs fixture world only
+      20 +    python -m airq.evaluation.agent_eval --merge results/part_a
+         +1 results/part_b1 ...                                          
+      21 +                                                    # join a ru
+         +n split by an API quota; no LLM                                
+      22  """
+      23  from __future__ import annotations
+      24 
+
+● Now the CLI:
+
+● Update(src\airq\cli.py)
+  ⎿  Added 9 lines, removed 1 line
+      332          argv += ["--ids", *args.ids]
+      333      if args.check:
+      334          argv.append("--check")
+      335 +    if args.merge:                                            
+      336 +        if args.check or args.ids:                            
+      337 +            raise CliError("--merge cannot be combined with --
+          +check or --ids")                                              
+      338 +        missing = [str(d) for d in args.merge if not Path(d).i
+          +s_dir()]                                                      
+      339 +        if missing:                                           
+      340 +            raise CliError(f"result folder(s) not found: {', '
+          +.join(missing)}")                                             
+      341 +        argv += ["--merge", *map(str, args.merge)]            
+      342      for path, what in ((args.questions, "question set"), (args
+           .world, "fixture world")):
+      343          if not Path(path).exists():
+      344              raise CliError(f"{what} not found at {path}")
+      338 -    provider = None if args.check else _provider()  # fail fas
+          -t on missing LLM settings                                     
+      345 +    # Fail fast on missing LLM settings; --check and --merge m
+          +ake no LLM call.                                              
+      346 +    provider = None if args.check or args.merge else _provider
+          +()                                                            
+      347      return agent_eval.main(argv, provider=provider)
+      348 
+      349 
+
+● Update(src\airq\cli.py)
+  ⎿  Added 2 lines
+      420      p.add_argument("--out", type=Path, default=RESULTS_DIR)
+      421      p.add_argument("--systems", nargs="+", choices=SYSTEMS, de
+           fault=list(SYSTEMS))
+      422      p.add_argument("--ids", nargs="+", help="only these questi
+           on ids")
+      423 +    p.add_argument("--merge", nargs="+", type=Path, metavar="D
+          +IR",                                                          
+      424 +                   help="combine result folders of a run done 
+          +in parts (e.g. results/part_a1 ...); no LLM")                 
+      425      p.set_defaults(func=cmd_eval_agent)
+      426      return parser
+      427 
+
+● Update(src\airq\cli.py)
+  ⎿  Added 2 lines, removed 1 line
+      11      eval-forecast  rolling-origin backtest vs persistence, writ
+          ten to results/
+      12      forecast       print the D+0..D+3 forecast (--fixture: offl
+          ine demo world)
+      13      ask            ask the agent a question (--fixture: the off
+          line demo world as data)
+      14 -    eval-agent     run the agent evaluation (--check: offline q
+         -uestion-set check)                                             
+      14 +    eval-agent     run the agent evaluation (--check: offline q
+         +uestion-set check,                                             
+      15 +                   --merge: combine a run done in parts)       
+      16 
+      17  Expected failures (no cached data, no model, no LLM settings, n
+          etwork errors)
+      18  are turned into one short "error: ..." line with a hint for the
+           next step and
+
+● Now the tests:
+
+● Update(tests\test_agent_eval.py)
+  ⎿  Added 71 lines
+      329      assert [json.loads(r)["id"] for r in rows] == ["q05", "q11
+           "]
+      330 
+      331 
+      332 +# ------------------------------------------------------------
+          +---- merging a run done in parts                              
+      333 +                                                              
+      334 +IDS = [q.id for q in QUESTIONS]                               
+      335 +# The same split as the real quota-limited run: agent in third
+          +s, baseline in halves.                                        
+      336 +SPLIT = {"a1": (AGENT, IDS[:8]), "a2": (AGENT, IDS[8:16]), "a3
+          +": (AGENT, IDS[16:]),                                         
+      337 +         "b1": (BASELINE, IDS[:12]), "b2": (BASELINE, IDS[12:]
+          +)}                                                            
+      338 +                                                              
+      339 +                                                              
+      340 +def _run_parts(tmp_path: Path, split: dict[str, tuple[str, lis
+          +t[str]]] = SPLIT) -> list[Path]:                              
+      341 +    parts = []                                                
+      342 +    for name, (system, ids) in split.items():                 
+      343 +        out = tmp_path / f"part_{name}"                       
+      344 +        assert ev.main(["--out", str(out), "--systems", system
+          +, "--ids", *ids], provider=EvalLLM()) == 0                    
+      345 +        parts.append(out)                                     
+      346 +    return parts                                              
+      347 +                                                              
+      348 +                                                              
+      349 +def _without_timing(summary: dict[str, Any]) -> dict[str, Any]
+          +:                                                             
+      350 +    return {s: {k: v for k, v in stats.items() if k != "mean_d
+          +uration_s"} for s, stats in summary["systems"].items()}       
+      351 +                                                              
+      352 +                                                              
+      353 +def test_merged_parts_equal_one_full_run(tmp_path: Path) -> No
+          +ne:                                                           
+      354 +    assert ev.main(["--out", str(tmp_path / "full")], provider
+          +=EvalLLM()) == 0                                              
+      355 +    parts = _run_parts(tmp_path)                              
+      356 +    merged = tmp_path / "merged"                              
+      357 +    assert ev.main(["--out", str(merged), "--merge", *map(str,
+          + reversed(parts))]) == 0                                      
+      358 +                                                              
+      359 +    full_summary = json.loads((tmp_path / "full" / "agent_eval
+          +_summary.json").read_text(encoding="utf-8"))                  
+      360 +    merged_summary = json.loads((merged / "agent_eval_summary.
+          +json").read_text(encoding="utf-8"))                           
+      361 +    assert _without_timing(merged_summary) == _without_timing(
+          +full_summary)                                                 
+      362 +    assert merged_summary["meta"]["n_questions"] == 24        
+      363 +    assert merged_summary["meta"]["merged_from"] == "part_b2, 
+          +part_b1, part_a3, part_a2, part_a1"                           
+      364 +                                                              
+      365 +    def answers(folder: Path) -> list[dict[str, Any]]:        
+      366 +        rows = [json.loads(line) for line in (folder / "agent_
+          +eval_answers.jsonl").read_text(encoding="utf-8").splitlines()]
+      367 +        return [{k: v for k, v in r.items() if k != "duration_
+          +s"} for r in rows]                                            
+      368 +                                                              
+      369 +    assert answers(merged) == answers(tmp_path / "full")  # sa
+          +me rows, same order as a single run                           
+      370 +    assert "| q24 |" in (merged / "agent_eval_summary.md").rea
+          +d_text(encoding="utf-8")                                      
+      371 +                                                              
+      372 +                                                              
+      373 +@pytest.mark.parametrize(                                     
+      374 +    ("split", "message"),                                     
+      375 +    [                                                         
+      376 +        ({**SPLIT, "a3": (AGENT, IDS[15:])}, f"{AGENT}: duplic
+          +ate question id(s) ['q16']"),                                 
+      377 +        ({**SPLIT, "b2": (BASELINE, IDS[12:-1])}, f"{BASELINE}
+          +: missing question id(s) ['q24']"),                           
+      378 +    ],                                                        
+      379 +)                                                             
+      380 +def test_merge_rejects_bad_coverage(tmp_path: Path, split: dic
+          +t[str, Any], message: str,                                    
+      381 +                                    capsys: pytest.CaptureFixt
+          +ure[str]) -> None:                                            
+      382 +    parts = _run_parts(tmp_path, split)                       
+      383 +    assert ev.main(["--out", str(tmp_path / "merged"), "--merg
+          +e", *map(str, parts)]) == 1                                   
+      384 +    assert message in capsys.readouterr().out                 
+      385 +    assert not (tmp_path / "merged").exists()                 
+      386 +                                                              
+      387 +                                                              
+      388 +def test_merge_rejects_different_models(tmp_path: Path) -> Non
+          +e:                                                            
+      389 +    parts = _run_parts(tmp_path)                              
+      390 +    summary_path = parts[1] / "agent_eval_summary.json"       
+      391 +    summary = json.loads(summary_path.read_text(encoding="utf-
+          +8"))                                                          
+      392 +    summary["meta"]["model"] = "other-model"                  
+      393 +    summary_path.write_text(json.dumps(summary), encoding="utf
+          +-8")                                                          
+      394 +    with pytest.raises(ValueError, match="parts disagree on mo
+          +del"):                                                        
+      395 +        ev.merge_parts(parts, QUESTIONS)                      
+      396 +                                                              
+      397 +                                                              
+      398 +def test_merge_cannot_be_combined_with_ids() -> None:         
+      399 +    with pytest.raises(SystemExit):                           
+      400 +        ev.main(["--merge", "somewhere", "--ids", "q01"])     
+      401 +                                                              
+      402 +                                                              
+      403  # ------------------------------------------------------------
+           ---- LLM error handling
+      404 
+      405 
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'll also add a CLI-level test. The autouse fixture already clears the LLM env
+  vars, so the test also shows that --merge doesn't need .env:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Update(tests\test_cli_app.py)
+  ⎿  Added 27 lines
+      190      assert err.startswith("error: forecast unavailable [data_u
+           navailable]")
+      191 
+      192 
+      193 +def test_eval_agent_merge_needs_no_llm_settings(tmp_path: Path
+          +, capsys: pytest.CaptureFixture[str]) -> None:                
+      194 +    """A one-question set and one part per system: the CLI mer
+          +ges them without `.env`."""                                   
+      195 +    from airq.agent.loop import ANSWERED, AgentResult         
+      196 +    from airq.evaluation import agent_eval as ev              
+      197 +                                                              
+      198 +    question = next(q for q in ev.load_questions() if q.expect
+          +ed_outcome == "abstain_out_of_range")                         
+      199 +    line = next(l for l in ev.QUESTIONS_PATH.read_text(encodin
+          +g="utf-8").splitlines() if f'"{question.id}"' in l)           
+      200 +    questions_path = tmp_path / "questions.jsonl"             
+      201 +    questions_path.write_text(line + "\n", encoding="utf-8")  
+      202 +    parts = []                                                
+      203 +    for system in ev.SYSTEMS:                                 
+      204 +        result = AgentResult(question=question.question, answe
+          +r="I can only forecast up to D+3.",                           
+      205 +                             status=ANSWERED, language=questio
+          +n.lang)                                                       
+      206 +        rows = [ev.score_answer(question, system, result)]    
+      207 +        parts.append(tmp_path / f"part_{system}")             
+      208 +        ev.export_results(rows, ev.summarize(rows, {"model": "
+          +m"}), parts[-1])                                              
+      209 +                                                              
+      210 +    out = tmp_path / "merged"                                 
+      211 +    argv = ["eval-agent", "--questions", str(questions_path), 
+          +"--out", str(out), "--merge", *map(str, parts)]               
+      212 +    assert cli.main(argv) == cli.EXIT_OK                      
+      213 +    summary = json.loads((out / "agent_eval_summary.json").rea
+          +d_text(encoding="utf-8"))                                     
+      214 +    assert list(summary["systems"]) == list(ev.SYSTEMS) and su
+          +mmary["meta"]["model"] == "m"                                 
+      215 +                                                              
+      216 +    assert cli.main([*argv, str(tmp_path / "nope")]) == cli.EX
+          +IT_ERROR                                                      
+      217 +    assert "result folder(s) not found" in capsys.readouterr()
+          +.err                                                          
+      218 +                                                              
+      219 +                                                              
+      220  # ============================================================
+           ==== Streamlit app: helpers
+      221 
+      222 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 322 tests pass. Now the real merge. results/ has no agent_eval_* files
+  yet, so nothing gets overwritten:
+
+● Bash(python -m airq eval-agent --merge results/part_a1 results/part_a2
+      results/part_a3 results/part_b1 results/part_b2; echo "exit=$?"; sed -n
+      1,30p results/agent_ev…)
+  ⎿  wrote answers: C:\dev\almatyair\aifinal\results\agent_eval_answers.jso
+     nl
+     wrote summary: C:\dev\almatyair\aifinal\results\agent_eval_summary.jso
+     … +31 lines (ctrl+o to expand)
+  ⎿  Created results\agent_eval_summary.json +164
+        1 +{                                                             
+        2 +  "meta": {                                                   
+        3 +    "created_at": "2026-12-18T05:06:12+00:00",                
+        4 +    "model": "nvidia/nemotron-3.5-lightning:free",            
+        5 +    "temperature": 0.0,                                       
+        6 +    "questions": "agent_questions.jsonl",                     
+        7 +    "world": "fixture_world.json",                            
+        8 +    "world_today": "2026-01-15",                              
+        9 +    "n_questions": 24,                                        
+       10 +    "systems": "agent, baseline",                             
+       11 +    "merged_from": "part_a1, part_a2, part_a3, part_b1, part_b
+          +2"                                                            
+       12 +  },                                                          
+       13 +  "systems": {                                                
+       14 +    "agent": {                                                
+       15 +      "n_questions": 24,                                      
+       16 +      "n_answered": 19,                                       
+       17 +      "status_counts": {                                      
+       18 +        "answered": 19,                                       
+       19 +        "empty_reply": 1,                                     
+       20 +        "ungrounded": 4                                       
+       21 +      },                                                      
+       22 +      "verdict_accuracy": {                                   
+       23 +        "value": 0.5714,                                      
+       24 +        "n": 7                                                
+       25 +      },                                                      
+       26 +      "verdict_accuracy_by_language": {                       
+       27 +        "ru": {                                               
+       28 +          "value": 0.3333,                                    
+       29 +          "n": 3                                              
+       30 +        },                                                    
+       31 +        "kk": {                                               
+       32 +          "value": 0.5,                                       
+       33 +          "n": 2                                              
+       34 +        },                                                    
+       35 +        "en": {                                               
+       36 +          "value": 1.0,                                       
+       37 +          "n": 2                                              
+       38 +        }                                                     
+       39 +      },                                                      
+       40 +      "tool_verdict_accuracy": {                              
+     … +124 lines (ctrl+o to expand)
+  ⎿  Created results\agent_eval_summary.md +93
+       1 +# Agent evaluation: tools vs no-tools baseline                 
+       2 +                                                               
+       3 +- created_at: 2026-12-18T05:06:12+00:00                        
+       4 +- model: nvidia/nemotron-3.5-lightning:free                    
+       5 +- temperature: 0.0                                             
+       6 +- questions: agent_questions.jsonl                             
+       7 +- world: fixture_world.json                                    
+       8 +- world_today: 2026-01-15                                      
+       9 +- n_questions: 24                                              
+      10 +- systems: agent, baseline                                     
+      11 +- merged_from: part_a1, part_a2, part_a3, part_b1, part_b2     
+      12 +                                                               
+      13 +## Overall                                                     
+      14 +                                                               
+      15 +| Metric | agent | baseline |                                  
+      16 +|---|---|---|                                                  
+      17 +| Verdict accuracy (from answer text) | 0.571 (n=7) | 0.143 (n=
+         +7) |                                                           
+      18 +| Verdict accuracy (guidance tool, diagnostic) | 1.000 (n=7) | 
+         +0.000 (n=7) |                                                  
+      19 +| Tool recall | 0.932 (n=22) | 0.000 (n=22) |                  
+      20 +| Answers with all numbers grounded | 1.000 (n=19) | 0.652 (n=2
+         +3) |                                                           
+      21 +| Key number recall | 0.792 (n=20) | 0.000 (n=20) |            
+      22 +| Language match | 1.000 (n=24) | 0.417 (n=24) |               
+      23 +| Mean LLM calls (steps) | 3.125 (n=24) | 1.000 (n=24) |       
+      24 +| Mean tool calls | 1.833 (n=24) | 0.000 (n=24) |              
+      25 +| Numbers grounded (all answered) | 1.000 (337/337) | 0.658 (12
+         +9/196) |                                                       
+      26 +| Answered | 19/24 | 23/24 |                                   
+      27 +| Tool errors | 1 | 0 |                                        
+      28 +                                                               
+      29 +## Verdict accuracy by language                                
+      30 +                                                               
+      31 +| Language | agent | baseline |                                
+      32 +|---|---|---|                                                  
+      33 +| ru | 0.333 (n=3) | 0.000 (n=3) |                             
+      34 +| kk | 0.500 (n=2) | 0.000 (n=2) |                             
+      35 +| en | 1.000 (n=2) | 0.500 (n=2) |                             
+      36 +                                                               
+      37 +## Status counts                                               
+      38 +                                                               
+      39 +- agent: {'answered': 19, 'empty_reply': 1, 'ungrounded': 4}   
+      40 +- baseline: {'answered': 23, 'empty_reply': 1}                 
+     … +53 lines (ctrl+o to expand)
+  ⎿  … +1 file changed
+     results\agent_eval_answers.jsonl
+
+● I added --merge to eval-agent, all 322 tests pass, and I ran the merge on your
+  five part folders. It wrote the three combined files to results/ with exit
+  code 0: 48 answers, model nvidia/nemotron-3.5-lightning:free.
+
+  322 passed in 27.61s
+
+  What changed
+  - src/airq/evaluation/agent_eval.py: new load_answers and merge_parts, and a
+    --merge DIR [DIR ...] option. The merge:
+    - stops if any question id is duplicated, missing or not in the question set
+      for a system, or if a system appears that you didn't ask for. Nothing is
+      written when a check fails.
+    - stops if the parts disagree on the model name. The name is only stored in
+      each part's agent_eval_summary.json, not in the answer rows, so it's read
+      from there. I also compare temperature, question file and fixture world,
+      because parts that differ there aren't the same experiment.
+    - keeps the scores as they were saved, without recomputing them (the full
+      messages aren't stored). It puts the rows in the same order a single run
+      would.
+    - writes through the existing summarize and export_results, adding a
+      merged_from line to the report header.
+    - can't be combined with --check or --ids.
+  - src/airq/cli.py: passes --merge through, reports missing folders as a
+    one-line error, and skips the LLM settings check, so merging doesn't need
+    .env.
+  - Tests:
+    - The main test runs the full offline eval once and again in parts split
+      like yours (3 agent, 2 baseline). The merged files match the single run
+      except for timing.
+    - Other tests cover a duplicate id, a missing id, a different model, --merge
+      with --ids, and the CLI with no LLM settings.
+
+  Merged results (results/agent_eval_summary.md):
+
+  ┌─────────────────────────────────────┬──────────────┬──────────────┐
+  │               Metric                │    agent     │   baseline   │
+  ├─────────────────────────────────────┼──────────────┼──────────────┤
+  │ Verdict accuracy (from answer text) │ 0.571 (n=7)  │ 0.143 (n=7)  │
+  ├─────────────────────────────────────┼──────────────┼──────────────┤
+  │ Tool recall                         │ 0.932        │ 0.000        │
+  ├─────────────────────────────────────┼──────────────┼──────────────┤
+  │ Answers with all numbers grounded   │ 1.000 (n=19) │ 0.652 (n=23) │
+  ├─────────────────────────────────────┼──────────────┼──────────────┤
+  │ Numbers grounded                    │ 337/337      │ 129/196      │
+  ├─────────────────────────────────────┼──────────────┼──────────────┤
+  │ Language match                      │ 1.000        │ 0.417        │
+  ├─────────────────────────────────────┼──────────────┼──────────────┤
+  │ Answered                            │ 19/24        │ 23/24        │
+  └─────────────────────────────────────┴──────────────┴──────────────┘
+
+  Worth knowing for the report:
+  - Unanswered agent questions: 5 of the 24 got no real answer; their statuses
+    are ungrounded or empty_reply. The 1.000 grounding rate is over the 19 that
+    were answered.
+  - Misleading baseline figure: the baseline's "Verdict accuracy (guidance
+    tool)" shows 0.000 (n=7). The baseline can't call tools, so this should
+    probably read "n/a". This comes from the existing summary code, not the
+    merge; I left it alone.
+  - results/test/: not included in the merge.
+
+  Nothing is committed, and the unrelated changes already in your working tree
+  are untouched. The merge only adds an eval option and no forecast features, so
+  there's nothing to add to DECISIONS.md.
+
+✻ Brewed for 2m 19s · done 10:06 AM

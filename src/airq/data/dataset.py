@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from datetime import date
-from pathlib import Path
+from pathlib import Path 
 from typing import Any
 
 import numpy as np
@@ -153,11 +153,11 @@ def _clean(value: Any) -> Any:
     if isinstance(value, np.integer):
         return int(value)
     return value
-
+ 
 
 def to_records(daily: pd.DataFrame) -> list[dict[str, Any]]:
     """Plain dicts for agent tools; adds AQI and category where PM2.5 is known.
-
+ 
     Built column-wise because `iterrows` upcasts a mixed row to float (24 -> 24.0).
     """
     columns = {col: daily[col].tolist() for col in daily.columns}

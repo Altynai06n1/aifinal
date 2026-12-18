@@ -2,7 +2,7 @@
 ▝▜██████▀  Opus 5.5 · Claude Pro
  ▝▝   ▝▝   C:\dev\almatyair\aifinal
                                                                  
-
+ 
 ❯ Project "Almaty Air".                                                         
   Inspect CLAUDE.md, PLAN.md, src/airq/config.py, src/airq/aqi.py,              
   src/airq/agent/, src/airq/cli.py, and eval/fixture_world.json.                

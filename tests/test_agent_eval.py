@@ -329,6 +329,77 @@ def test_ids_filter_runs_subset(tmp_path: Path) -> None:
     assert [json.loads(r)["id"] for r in rows] == ["q05", "q11"]
 
 
+# ---------------------------------------------------------------- merging a run done in parts
+
+IDS = [q.id for q in QUESTIONS]
+# The same split as the real quota-limited run: agent in thirds, baseline in halves.
+SPLIT = {"a1": (AGENT, IDS[:8]), "a2": (AGENT, IDS[8:16]), "a3": (AGENT, IDS[16:]),
+         "b1": (BASELINE, IDS[:12]), "b2": (BASELINE, IDS[12:])}
+
+
+def _run_parts(tmp_path: Path, split: dict[str, tuple[str, list[str]]] = SPLIT) -> list[Path]:
+    parts = []
+    for name, (system, ids) in split.items():
+        out = tmp_path / f"part_{name}"
+        assert ev.main(["--out", str(out), "--systems", system, "--ids", *ids], provider=EvalLLM()) == 0
+        parts.append(out)
+    return parts
+
+
+def _without_timing(summary: dict[str, Any]) -> dict[str, Any]:
+    return {s: {k: v for k, v in stats.items() if k != "mean_duration_s"} for s, stats in summary["systems"].items()}
+
+
+def test_merged_parts_equal_one_full_run(tmp_path: Path) -> None:
+    assert ev.main(["--out", str(tmp_path / "full")], provider=EvalLLM()) == 0
+    parts = _run_parts(tmp_path)
+    merged = tmp_path / "merged"
+    assert ev.main(["--out", str(merged), "--merge", *map(str, reversed(parts))]) == 0
+
+    full_summary = json.loads((tmp_path / "full" / "agent_eval_summary.json").read_text(encoding="utf-8"))
+    merged_summary = json.loads((merged / "agent_eval_summary.json").read_text(encoding="utf-8"))
+    assert _without_timing(merged_summary) == _without_timing(full_summary)
+    assert merged_summary["meta"]["n_questions"] == 24
+    assert merged_summary["meta"]["merged_from"] == "part_b2, part_b1, part_a3, part_a2, part_a1"
+
+    def answers(folder: Path) -> list[dict[str, Any]]:
+        rows = [json.loads(line) for line in (folder / "agent_eval_answers.jsonl").read_text(encoding="utf-8").splitlines()]
+        return [{k: v for k, v in r.items() if k != "duration_s"} for r in rows]
+
+    assert answers(merged) == answers(tmp_path / "full")  # same rows, same order as a single run
+    assert "| q24 |" in (merged / "agent_eval_summary.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("split", "message"),
+    [
+        ({**SPLIT, "a3": (AGENT, IDS[15:])}, f"{AGENT}: duplicate question id(s) ['q16']"),
+        ({**SPLIT, "b2": (BASELINE, IDS[12:-1])}, f"{BASELINE}: missing question id(s) ['q24']"),
+    ],
+)
+def test_merge_rejects_bad_coverage(tmp_path: Path, split: dict[str, Any], message: str,
+                                    capsys: pytest.CaptureFixture[str]) -> None:
+    parts = _run_parts(tmp_path, split)
+    assert ev.main(["--out", str(tmp_path / "merged"), "--merge", *map(str, parts)]) == 1
+    assert message in capsys.readouterr().out
+    assert not (tmp_path / "merged").exists()
+
+
+def test_merge_rejects_different_models(tmp_path: Path) -> None:
+    parts = _run_parts(tmp_path)
+    summary_path = parts[1] / "agent_eval_summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary["meta"]["model"] = "other-model"
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    with pytest.raises(ValueError, match="parts disagree on model"):
+        ev.merge_parts(parts, QUESTIONS)
+
+
+def test_merge_cannot_be_combined_with_ids() -> None:
+    with pytest.raises(SystemExit):
+        ev.main(["--merge", "somewhere", "--ids", "q01"])
+
+
 # ---------------------------------------------------------------- LLM error handling
 
 

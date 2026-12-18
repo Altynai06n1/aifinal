@@ -190,6 +190,33 @@ def test_live_forecast_without_data_fails_cleanly(tmp_path: Path, capsys: pytest
     assert err.startswith("error: forecast unavailable [data_unavailable]")
 
 
+def test_eval_agent_merge_needs_no_llm_settings(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A one-question set and one part per system: the CLI merges them without `.env`."""
+    from airq.agent.loop import ANSWERED, AgentResult
+    from airq.evaluation import agent_eval as ev
+
+    question = next(q for q in ev.load_questions() if q.expected_outcome == "abstain_out_of_range")
+    line = next(l for l in ev.QUESTIONS_PATH.read_text(encoding="utf-8").splitlines() if f'"{question.id}"' in l)
+    questions_path = tmp_path / "questions.jsonl"
+    questions_path.write_text(line + "\n", encoding="utf-8")
+    parts = []
+    for system in ev.SYSTEMS:
+        result = AgentResult(question=question.question, answer="I can only forecast up to D+3.",
+                             status=ANSWERED, language=question.lang)
+        rows = [ev.score_answer(question, system, result)]
+        parts.append(tmp_path / f"part_{system}")
+        ev.export_results(rows, ev.summarize(rows, {"model": "m"}), parts[-1])
+
+    out = tmp_path / "merged"
+    argv = ["eval-agent", "--questions", str(questions_path), "--out", str(out), "--merge", *map(str, parts)]
+    assert cli.main(argv) == cli.EXIT_OK
+    summary = json.loads((out / "agent_eval_summary.json").read_text(encoding="utf-8"))
+    assert list(summary["systems"]) == list(ev.SYSTEMS) and summary["meta"]["model"] == "m"
+
+    assert cli.main([*argv, str(tmp_path / "nope")]) == cli.EXIT_ERROR
+    assert "result folder(s) not found" in capsys.readouterr().err
+
+
 # ================================================================ Streamlit app: helpers
 
 

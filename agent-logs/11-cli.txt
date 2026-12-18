@@ -21,7 +21,7 @@
   commit.                                                                       
   At the end, list created files, explain each CLI command in simple words, and 
   show the output of pytest -q and python -m airq forecast --fixture.           
-
+ 
 ● I'll start by inspecting the codebase.
 
   Searched for 2 patterns, read 3 files, listed 1 directory, ran 4 shell commands (ctrl+o to expand)
