@@ -55,3 +55,30 @@ were 2 problems noticed by the agent, the start date for downloading data was re
 .env was loaded, and on Windows symbols such as µ and ³ turned into question marks in the output.
 Already fixed.
 
+**Decision 8 by Ualkan Serik. Logs: agent-logs/09-eval-dataset.txt, agent-logs/10-agent-eval.txt.**
+To measure whether the agent really helps, we needed a test that gives the same correct answers
+every time. Real air quality changes every day, so we created a fixed "world" in which today is
+always 15 January 2026, and wrote 24 questions about it: eight in Russian, eight in Kazakh and eight
+in English. Each question is asked twice, once to the agent with its tools and once to the same LLM
+without any tools. Since the model is the same in both cases, any difference between the two shows
+the real value of the tools.
+
+**Decision 9 by Ualkan Serik. Log: agent-logs/13-merge-eval.txt.**
+Running the evaluation for free turned out to be harder than expected. The first free model we chose
+was removed from OpenRouter in the middle of our run, the next one Gemma kept calling the tools in
+a loop and never gave an answer, and a local model in Ollama was far too slow on our 8 GB laptop.
+We finally used nvidia/nemotron-3.5-lightning:free for both systems. A free key allows only 50
+requests per day, while a full run needs more than a hundred, so we split the evaluation into five
+parts on the three team members' keys. Each part was saved in its own folder, and we added a
+"--merge" command that joins them and checks that no question is missing or counted twice.
+
+**Decision 10 by Ualkan Serik. File: results/agent_eval_summary.md.**
+The results show clearly what the tools add. With tools, every number in the answers comes from
+real data, while without tools only 66% do, because the model invents dates and PM2.5 values. With
+tools the answer is also always in the right language, compared with 42% without them. The advice
+was correct in 4 of 7 cases with tools and in 1 of 7 without, but only seven questions ask for
+advice, so we treat this number as a rough sign rather than a firm result. The tool itself gave the
+right advice in all seven cases, which means the weak part is the small model repeating it in words.
+The number check is sometimes too strict and blocks harmless numbers such as dates and years
+(4 of 24 answers). 
+
