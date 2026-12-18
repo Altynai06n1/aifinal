@@ -196,9 +196,12 @@ python -m airq eval-agent --systems agent --ids q01 q02
   LLM and tool calls.
 - **Output:** `results/agent_eval_answers.jsonl`, `results/agent_eval_summary.json`,
   `results/agent_eval_summary.md`.
-- **Manual rubric:** `eval/rubric.md`. Blinded raters score each answer 0–2 on clarity,
-  usefulness, uncertainty, language quality and safety tone. Two raters per language, with
-  Cohen's kappa (quadratic-weighted) and percent agreement reported before resolving disagreements.
+- **Manual rubric:** `eval/rubric.md` defines a 0–2 scale for clarity, usefulness, uncertainty,
+  language quality and safety tone, with two blinded raters per language and Cohen's kappa.
+  The manual scoring was **not carried out** in this version; only the automatic metrics above are reported.
+- **How the reported run was made:** model `nvidia/nemotron-3.5-lightning:free` (OpenRouter),
+  run in 5 parts because of the free limit of 50 requests per day, then combined with
+  `python -m airq eval-agent --merge results/part_a1 ... results/part_b2`. See `DECISIONS.md`.
 
 ---
 
@@ -231,7 +234,9 @@ Open-Meteo data is CC BY 4.0. CAMS data © Copernicus / ECMWF.
 - **Not medical advice.** The guidance is general information based on EPA categories.
   People with health conditions should follow their doctor's advice.
 - **LLM dependence.** Answer wording depends on the chosen LLM. The grounding check
-  stops invented numbers, but cannot guarantee good phrasing; the manual rubric covers that.
+    stops invented numbers, but cannot guarantee good phrasing. It also rejects some harmless
+    numbers such as dates and years (4 of 24 answers in the reported run), so the agent sometimes
+    refuses instead of answering.
 
 ---
 
