@@ -26,3 +26,32 @@ is 1.36–2.09 µg/m³, above zero, so the improvement is not random. It helps m
 Tests caught two problems. The agent wrote a wrong expected value in a test
 (AQI 56 instead of 55), and a test found a real bug where a whole number became a decimal.
 Both were fixed.
+
+**Decision 5 by Massimbay Altynai. Logs: agent-logs/06-agent-tools.txt, agent-logs/08-agent-loop.txt.**
+We decided that the advice ("ok", "reduce" or "avoid") should not depend on how the LLM feels about
+the question. Instead, a fixed tool looks at the air quality category and returns the same advice
+every time, based on US EPA and AirNow messages, and the LLM only has to pass it on. This also gives
+the evaluation a clear correct answer. To keep a small model from making things up, the agent may
+call the LLM at most six times per question, and every number in the final answer must appear in a
+tool result; otherwise the agent refuses politely instead of guessing. The forecast tool always
+starts from yesterday, so it never sees the answer it is supposed to predict.
+
+**Decision 6 by Massimbay Altynai. Log: agent-logs/07-agent-provider-prompts.txt.**
+Almaty residents ask in Russian, Kazakh or English, so the assistant always replies in the language
+of the question. We recognise Kazakh by its own letters (ә, ғ, қ, ң, ө, ұ, ү, һ, і), which is simple
+and works offline. Its weakness is that a short Kazakh question written without these letters is
+taken for Russian. We also made the connection to the LLM tolerant of small format differences,
+because some free and local models send tool arguments in a slightly different form. The fixed
+Kazakh and Russian replies were written with the agent's help and still need a check by a native speaker.
+
+**Decision 7 by Massimbay Altynai. Log: agent-logs/11-cli.txt.**
+We decided that every step of the project should be run with one command line tool,
+"python -m airq", with 6 commands: fetch, train, eval-forecast, forecast, ask and eval-agent.
+Our plan says that every number in results/ must come from such a command, so anyone can
+repeat our work from scratch. The CLI itself contains no formulas: each command only calls
+the code that already exists. For example, "forecast" uses the agent's own forecast tool,
+so the CLI, the agent and the app always show the same numbers. While building it, there 
+were 2 problems noticed by the agent, the start date for downloading data was read before the 
+.env was loaded, and on Windows symbols such as µ and ³ turned into question marks in the output.
+Already fixed.
+
