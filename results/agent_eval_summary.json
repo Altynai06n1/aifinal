@@ -1,0 +1,164 @@
+{
+  "meta": {
+    "created_at": "2026-12-18T05:11:57+00:00",
+    "model": "nvidia/nemotron-3.5-lightning:free",
+    "temperature": 0.0,
+    "questions": "agent_questions.jsonl",
+    "world": "fixture_world.json",
+    "world_today": "2026-01-15",
+    "n_questions": 24,
+    "systems": "agent, baseline",
+    "merged_from": "part_a1, part_a2, part_a3, part_b1, part_b2"
+  },
+  "systems": {
+    "agent": {
+      "n_questions": 24,
+      "n_answered": 19,
+      "status_counts": {
+        "answered": 19,
+        "empty_reply": 1,
+        "ungrounded": 4
+      },
+      "verdict_accuracy": {
+        "value": 0.5714,
+        "n": 7
+      },
+      "verdict_accuracy_by_language": {
+        "ru": {
+          "value": 0.3333,
+          "n": 3
+        },
+        "kk": {
+          "value": 0.5,
+          "n": 2
+        },
+        "en": {
+          "value": 1.0,
+          "n": 2
+        }
+      },
+      "tool_verdict_accuracy": {
+        "value": 1.0,
+        "n": 7
+      },
+      "tool_recall": {
+        "value": 0.9318,
+        "n": 22
+      },
+      "grounded_answer_rate": {
+        "value": 1.0,
+        "n": 19
+      },
+      "number_grounding": {
+        "value": 1.0,
+        "numbers": 337,
+        "ungrounded": 0
+      },
+      "key_number_recall": {
+        "value": 0.7917,
+        "n": 20
+      },
+      "language_match": {
+        "value": 1.0,
+        "n": 24
+      },
+      "errors": {
+        "not_answered": 5,
+        "provider_errors": 0,
+        "runner_errors": 0,
+        "tool_errors": 1
+      },
+      "mean_llm_calls": {
+        "value": 3.125,
+        "n": 24
+      },
+      "mean_tool_calls": {
+        "value": 1.8333,
+        "n": 24
+      },
+      "mean_duration_s": {
+        "value": 41.7588,
+        "n": 24
+      },
+      "usage": {
+        "prompt_tokens": 199680,
+        "completion_tokens": 113038,
+        "total_tokens": 312718
+      }
+    },
+    "baseline": {
+      "n_questions": 24,
+      "n_answered": 23,
+      "status_counts": {
+        "answered": 23,
+        "empty_reply": 1
+      },
+      "verdict_accuracy": {
+        "value": 0.1429,
+        "n": 7
+      },
+      "verdict_accuracy_by_language": {
+        "ru": {
+          "value": 0.0,
+          "n": 3
+        },
+        "kk": {
+          "value": 0.0,
+          "n": 2
+        },
+        "en": {
+          "value": 0.5,
+          "n": 2
+        }
+      },
+      "tool_verdict_accuracy": {
+        "value": 0.0,
+        "n": 7
+      },
+      "tool_recall": {
+        "value": 0.0,
+        "n": 22
+      },
+      "grounded_answer_rate": {
+        "value": 0.6522,
+        "n": 23
+      },
+      "number_grounding": {
+        "value": 0.6582,
+        "numbers": 196,
+        "ungrounded": 67
+      },
+      "key_number_recall": {
+        "value": 0.0,
+        "n": 20
+      },
+      "language_match": {
+        "value": 0.4167,
+        "n": 24
+      },
+      "errors": {
+        "not_answered": 1,
+        "provider_errors": 0,
+        "runner_errors": 0,
+        "tool_errors": 0
+      },
+      "mean_llm_calls": {
+        "value": 1.0,
+        "n": 24
+      },
+      "mean_tool_calls": {
+        "value": 0.0,
+        "n": 24
+      },
+      "mean_duration_s": {
+        "value": 33.9308,
+        "n": 24
+      },
+      "usage": {
+        "prompt_tokens": 25418,
+        "completion_tokens": 108289,
+        "total_tokens": 133707
+      }
+    }
+  }
+}

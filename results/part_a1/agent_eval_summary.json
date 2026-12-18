@@ -1,0 +1,89 @@
+{
+  "meta": {
+    "created_at": "2026-12-18T03:28:37+00:00",
+    "model": "nvidia/nemotron-3.5-lightning:free",
+    "temperature": 0.0,
+    "questions": "agent_questions.jsonl",
+    "world": "fixture_world.json",
+    "world_today": "2026-01-15",
+    "n_questions": 8,
+    "systems": "agent"
+  },
+  "systems": {
+    "agent": {
+      "n_questions": 8,
+      "n_answered": 6,
+      "status_counts": {
+        "answered": 6,
+        "empty_reply": 1,
+        "ungrounded": 1
+      },
+      "verdict_accuracy": {
+        "value": 0.6667,
+        "n": 6
+      },
+      "verdict_accuracy_by_language": {
+        "ru": {
+          "value": 0.5,
+          "n": 2
+        },
+        "kk": {
+          "value": 0.5,
+          "n": 2
+        },
+        "en": {
+          "value": 1.0,
+          "n": 2
+        }
+      },
+      "tool_verdict_accuracy": {
+        "value": 1.0,
+        "n": 6
+      },
+      "tool_recall": {
+        "value": 1.0,
+        "n": 8
+      },
+      "grounded_answer_rate": {
+        "value": 1.0,
+        "n": 6
+      },
+      "number_grounding": {
+        "value": 1.0,
+        "numbers": 62,
+        "ungrounded": 0
+      },
+      "key_number_recall": {
+        "value": 0.6667,
+        "n": 8
+      },
+      "language_match": {
+        "value": 1.0,
+        "n": 8
+      },
+      "errors": {
+        "not_answered": 2,
+        "provider_errors": 0,
+        "runner_errors": 0,
+        "tool_errors": 0
+      },
+      "mean_llm_calls": {
+        "value": 2.875,
+        "n": 8
+      },
+      "mean_tool_calls": {
+        "value": 1.75,
+        "n": 8
+      },
+      "mean_duration_s": {
+        "value": 81.5222,
+        "n": 8
+      },
+      "usage": {
+        "prompt_tokens": 57841,
+        "completion_tokens": 78000,
+        "total_tokens": 135841
+      }
+    }
+  }
+}
